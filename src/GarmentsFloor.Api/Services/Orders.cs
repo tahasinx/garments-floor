@@ -135,9 +135,12 @@ public sealed class OrderService(FloorStore store, IFloorClock clock)
         var forecast = packed >= order.Pieces
             ? ShipmentForecast.Project(0, recent, today, order.ShipOn, d.Calendar)
             : ShipmentForecast.Project(order.Pieces - packed + packedToday, recent, today.AddDays(-1), order.ShipOn, d.Calendar);
-        // Nothing packed on any day means there is no speed to judge by yet. Then the line plan gives the date.
-        var judged = order.Stages.Exists(s => s.Stage == Stage.Packed);
-        var (readyOn, risk) = judged ? (forecast.ReadyOn, (ShipmentRisk?)forecast.Risk) : (plan.Orders[order.Id].ReadyOn, plan.Orders[order.Id].Risk);
+        // While pieces are still being sewn, the line plan knows best: it counts the learning days and the queue.
+        // Afterwards, or without a full plan, the packing speed is all there is to go by.
+        var planned = plan.Orders[order.Id];
+        var sewing = bundles.Sum(b => b.Route.Finished) < order.Pieces && packed < order.Pieces;
+        var judged = !(sewing && planned.ReadyOn is not null) && order.Stages.Exists(s => s.Stage == Stage.Packed);
+        var (readyOn, risk) = judged ? (forecast.ReadyOn, (ShipmentRisk?)forecast.Risk) : (planned.ReadyOn, planned.Risk);
         return new(order.Id, order.Number, order.Buyer, d.StyleOf(order).Name, order.ShipOn, order.Pieces, bundles.Sum(b => b.Bundle.Pieces), bundles.Sum(b => b.Route.Finished),
             order.At(Stage.Finished), packed, bundles.Sum(b => b.Route.Rejected), InRework(d, order), readyOn, risk);
     }

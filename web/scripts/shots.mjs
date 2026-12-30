@@ -9,9 +9,9 @@ for (const lang of ['en', 'bn']) for (const mode of ['light', 'dark']) {
   await page.goto(`${base}/login`);
   await page.locator('.jobs button').first().click();
   await page.waitForURL(/dashboard/);
-  for (const name of ['floor', 'dashboard']) {
+  for (const name of ['floor', 'dashboard', 'planning']) {
     await page.goto(`${base}/${name}`);
-    await page.locator(name === 'floor' ? '.strip' : '.cols').first().waitFor();
+    await page.locator(name === 'floor' ? '.strip' : name === 'planning' ? '.job' : '.cols').first().waitFor();
     await page.waitForTimeout(600);
     await page.screenshot({ path: `/tmp/${name}-${lang}-${mode}.png` });
   }

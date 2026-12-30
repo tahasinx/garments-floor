@@ -7,6 +7,8 @@ public sealed record Rebalance(double Before, double After, IReadOnlyDictionary<
 
 public static class Rebalancer
 {
+    private const double WorthIt = 1.03;
+
     /// <summary>
     /// Looks for the few changes of seat that speed the line up most. It starts from where people sit now, because
     /// every move costs time: a perfect plan that seats twenty people afresh is worth less than two good swaps.
@@ -50,6 +52,14 @@ public static class Rebalancer
                 if (Better(score, best.Score)) best = (score, seating);
             }
         }
+        // Every change of seat costs time. Moves that do not lift the slowest step are taken back, and a gain
+        // too small to notice is no reason to disturb anybody.
+        foreach (var id in now.Keys.Where(id => now[id] != start[id]).ToList())
+        {
+            var without = new Dictionary<int, int>(now) { [id] = start[id] };
+            if (Capacity(without).Values.Min() >= Capacity(now).Values.Min() - 1e-9) now = without;
+        }
+        if (Capacity(now).Values.Min() < before.Values.Min() * WorthIt) now = start;
         var after = Capacity(now);
         return new(before.Values.Min(), after.Values.Min(), before, after,
             [.. people.Where(p => now[p.Id] != start[p.Id]).Select(p => new Move(p.Id, start[p.Id], now[p.Id]))]);

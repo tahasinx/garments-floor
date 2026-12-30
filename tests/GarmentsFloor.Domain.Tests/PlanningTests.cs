@@ -78,6 +78,13 @@ public class RebalancerTests
     }
 
     [Fact]
+    public void A_gain_too_small_to_notice_moves_nobody()
+    {
+        Sewer[] people = [Person(1, 1.00, "overlock", "lockstitch"), Person(2, 1.02, "overlock", "lockstitch"), Person(3, 1, "overlock")];
+        Assert.Equal(0, Rebalancer.Suggest(Steps, people, new Dictionary<int, int> { [1] = 20, [2] = 10, [3] = 30 }).Moves.Count);
+    }
+
+    [Fact]
     public void Nobody_is_sent_to_a_machine_they_cannot_use()
     {
         Sewer[] people = [Person(1, 1, "overlock"), Person(2, 1, "overlock"), Person(3, 1, "lockstitch"), Person(4, 1, "overlock")];

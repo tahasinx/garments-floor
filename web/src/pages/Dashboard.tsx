@@ -22,7 +22,7 @@ function scale(max: number) {
 
 function DailyOutput({ days }: { days: Overview['days'] }) {
   const w = useWords();
-  const { step, ticks, top } = scale(Math.max(...days.map((d) => d.made)));
+  const { step, ticks, top } = scale(Math.max(4, ...days.map((d) => d.made)));
   return <section className="card"><div className="card-top"><div><h2>{w.t('dash.output')}</h2><p>{w.t('dash.outputHint')}</p></div></div>
     <div className="chart">
       <div className="axis" aria-hidden="true">{Array.from({ length: ticks + 1 }, (_, i) => <span key={i}>{w.n(step * i)}</span>)}</div>
@@ -69,7 +69,7 @@ export function Dashboard() {
         <div className="pile-up">
           <DailyOutput days={o.days} />
           <section className="card"><div className="card-top"><h2>{w.t('dash.orders')}</h2><Link className="btn" to="/orders">{w.t('dash.allOrders')}<ChevronRight /></Link></div>
-            <Loaded from={orders}>{(list) => <div className="scroll framed"><table><thead><tr><th>{w.t('orders.order')}</th><th>{w.t('new.buyer')}</th><th>{w.t('orders.ship')}</th><th>{w.t('stage.packed')}</th><th>{w.t('dash.status')}</th></tr></thead>
+            <Loaded from={orders}>{(list) => list.length === 0 ? <p className="soft">{w.t('set.none')}</p> : <div className="scroll framed"><table><thead><tr><th>{w.t('orders.order')}</th><th>{w.t('new.buyer')}</th><th>{w.t('orders.ship')}</th><th>{w.t('stage.packed')}</th><th>{w.t('dash.status')}</th></tr></thead>
               <tbody>{list.map((r) => <tr key={r.id}><td><Link to={`/orders/${r.id}`}><b>{r.number}</b></Link></td><td>{r.buyer}<small>{w.text(r.style)}</small></td><td>{w.day(r.shipOn)}</td>
                 <td className="progress"><div className="track"><i style={{ width: `${(r.packed / r.pieces) * 100}%` }} /></div><small>{w.t('dash.packed', { n: r.packed, all: r.pieces })}</small></td><td><RiskTag risk={r.risk} /></td></tr>)}</tbody></table></div>}</Loaded></section>
         </div>

@@ -169,7 +169,7 @@ test('a manager adds a line, a person and a style, and the activity list names t
   await page.getByLabel('Name in English').first().fill('Apron');
   await page.getByLabel('Name in English').nth(1).fill('Hem all round');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('row').filter({ hasText: 'ZZ-1' }).getByText('1 steps, 1 min')).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'ZZ-1' }).getByText('Steps: 1, 1 min')).toBeVisible();
 
   await page.goto('/activity');
   await expect(page.getByRole('row').filter({ hasText: 'Added operator Z1, Zed Zaman' }).getByText('Farhana Akter')).toBeVisible();

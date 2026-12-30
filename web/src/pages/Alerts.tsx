@@ -7,7 +7,7 @@ import { Tile, type Part } from '../Shell';
 import { Head, Loaded, NumberInput, submit, Tag, useAction, useCan, useWords } from '../ui';
 
 const looks: Record<string, [LucideIcon, Part]> = { lineStopped: [CirclePause, 'floor'], lineBehind: [TrendingDown, 'floor'], pileUp: [Layers, 'balance'], faultRate: [ShieldAlert, 'quality'], shipmentLate: [Clock, 'order'], serviceDue: [Wrench, 'cut'] };
-export const sentence = (w: ReturnType<typeof useWords>, a: Alert) => w.t(`alert.${a.kind}` as Key, { name: w.text(a.name), n: a.value });
+export const sentence = (w: ReturnType<typeof useWords>, a: Alert) => w.t(a.kind === 'serviceDue' && a.value === 0 ? 'alert.serviceDate' : `alert.${a.kind}` as Key, { name: w.text(a.name), n: a.value });
 
 export function Alerts() {
   const w = useWords();

@@ -99,7 +99,7 @@ public sealed class DemoData
         string[] letters = ["S", "M", "L", "XL", "XXL"];
         string[] waists = ["30", "32", "34", "36", "38"];
         Order("NV-4471", "Nordvik", 1, today.AddDays(12), Colour("Navy", "নেভি", "#25345c", letters, 420, 860, 980, 640, 300), Colour("Bottle green", "বটল গ্রিন", "#1d5a43", letters, 380, 760, 840, 560, 260));
-        Order("LM-2093", "Lumo Basics", 2, today.AddDays(7), Colour("White", "সাদা", "#f1f1ec", letters, 700, 1400, 1500, 900, 400), Colour("Black", "কালো", "#26262a", letters, 620, 1200, 1340, 760, 380));
+        Order("LM-2093", "Lumo Basics", 2, today.AddDays(9), Colour("White", "সাদা", "#f1f1ec", letters, 700, 1400, 1500, 900, 400), Colour("Black", "কালো", "#26262a", letters, 620, 1200, 1340, 760, 380));
         Order("HB-0815", "Haberland", 3, today.AddDays(7), Colour("Khaki", "খাকি", "#b39b6d", waists, 360, 720, 760, 480, 200), Colour("Olive", "জলপাই", "#6a6b3c", waists, 240, 480, 520, 320, 160));
         Order("NV-4502", "Nordvik", 4, today.AddDays(46), Colour("Heather grey", "হালকা ধূসর", "#a9adb3", letters, 300, 600, 660, 420, 220), Colour("Rust", "মরিচা লাল", "#a4492c", letters, 160, 320, 360, 240, 120));
         Order("LM-2110", "Lumo Basics", 2, today.AddDays(24), Colour("Sky", "আকাশি", "#8db7dc", letters, 520, 1040, 1120, 680, 240), Colour("Coral", "প্রবাল", "#e0705c", letters, 300, 620, 680, 400, 200));
@@ -178,6 +178,12 @@ public sealed class DemoData
             taken += station.Operators;
             foreach (var step in station.Operations) seats[step.Sequence] = here;
         }
+
+        // This morning one person of the slow step was sent to help at the first step. That is why work piles up
+        // there, and it is what the seating suggestion should find.
+        var helper = seats[style.Operations[slowStep[line.Id - 1]].Sequence][^1];
+        helper.Seat = style.Operations[0].Sequence;
+        if (!helper.Machines.Contains(style.Operations[0].Machine)) helper.Machines = [.. helper.Machines, style.Operations[0].Machine];
 
         var minute = 0.0;
         var total = _days.Count * Data.Shift.Minutes;
