@@ -316,6 +316,14 @@ public class AdminTests
 
 public class StorageTests
 {
+    /// <summary>Writes 0.5500 as 0.55. A database column has a fixed number of decimals, the value is the same.</summary>
+    private sealed class PlainDecimal : System.Text.Json.Serialization.JsonConverter<decimal>
+    {
+        public override decimal Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetDecimal();
+        public override void Write(Utf8JsonWriter writer, decimal value, JsonSerializerOptions options) => writer.WriteNumberValue(value / 1.0000000000000000000000000000m);
+    }
+    private static readonly JsonSerializerOptions Plain = new() { Converters = { new PlainDecimal() } };
+
     /// <summary>Does something of everything, then loads the factory afresh from what was saved and compares.</summary>
     [Fact]
     public async Task Everything_that_changed_was_really_saved()
@@ -360,7 +368,7 @@ public class StorageTests
         foreach (var row in f.Get<IFloorDatabase>().Load()) again.Add(row);
         foreach (var type in FloorData.LoadOrder)
         {
-            string[] Rows(FloorData d) => [.. All(d).Where(r => r.GetType() == type).OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => JsonSerializer.Serialize(r, type))];
+            string[] Rows(FloorData d) => [.. All(d).Where(r => r.GetType() == type).OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => JsonSerializer.Serialize(r, type, Plain))];
             string[] memory = Rows(f.Data), saved = Rows(again);
             Assert.Equal(memory.Length, saved.Length);
             foreach (var (a, b) in memory.Zip(saved)) Assert.Equal(a, b);

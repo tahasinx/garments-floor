@@ -1,4 +1,4 @@
-import { ArrowRight, ChartNoAxesColumn, CircleCheck, ClipboardList, Code, LayoutDashboard, LogIn, PackageCheck, Scissors, Shirt, ShieldCheck, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowRight, CalendarRange, ChartNoAxesColumn, CircleCheck, ClipboardList, Code, LayoutDashboard, LogIn, PackageCheck, Scissors, Shirt, ShieldCheck, Store, UsersRound, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 import { useContext } from 'react';
 import { Link } from 'react-router';
 import type { Key } from '../messages';
@@ -12,9 +12,10 @@ const flow: [Part, LucideIcon, Key, Key][] = [
 ];
 const modules: [Part, LucideIcon, Key, Key][] = [
   ['floor', ChartNoAxesColumn, 'nav.floor', 'land.mFloor'], ['cut', Scissors, 'land.mCut', 'land.mCutText'], ['order', ClipboardList, 'nav.orders', 'land.mOrders'],
+  ['order', CalendarRange, 'nav.planning', 'land.mPlan'], ['cut', Wrench, 'nav.machines', 'land.mMachines'], ['balance', Store, 'land.mPortal', 'land.mPortalText'],
   ['quality', ShieldCheck, 'nav.quality', 'land.mQuality'], ['balance', UsersRound, 'nav.balance', 'land.mBalance'], ['pay', Wallet, 'pay.title', 'land.mPay'],
 ];
-const rules: [Key, Key][] = [['land.r1', 'land.r1Text'], ['land.r2', 'land.r2Text'], ['land.r3', 'land.r3Text'], ['land.r4', 'land.r4Text']];
+const rules: [Key, Key][] = [['land.r1', 'land.r1Text'], ['land.r2', 'land.r2Text'], ['land.r3', 'land.r3Text'], ['land.r4', 'land.r4Text'], ['land.offline', 'land.offlineText']];
 
 function Shot({ name, alt }: { name: string; alt: string }) {
   const { lang } = useWords();
@@ -23,7 +24,7 @@ function Shot({ name, alt }: { name: string; alt: string }) {
 
 export function Landing() {
   const { w, me } = useContext(AppContext);
-  const enter = me ? '/dashboard' : '/login';
+  const enter = me ? (me.role === 'buyer' ? '/portal' : '/dashboard') : '/login';
   return <div className="land">
     <header className="land-top"><div className="wrap">
       <Link className="brand" to="/"><span className="mark"><Shirt /></span><b>{w.t('app.name')}</b></Link>

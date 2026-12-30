@@ -11,7 +11,7 @@ export function RiskTag({ risk }: { risk: Order['risk'] }) {
   return <Tag tone={tone} icon={icon}>{w.t(`risk.${risk}`)}</Tag>;
 }
 const stages = ['cut', 'sewn', 'finished', 'packed'] as const;
-export function Stages({ order: o }: { order: Order }) {
+export function Stages({ order: o }: { order: Pick<Order, 'pieces' | (typeof stages)[number]> }) {
   const w = useWords();
   return <dl className="stages">{stages.map((s) => <div key={s}><dt>{w.t(`stage.${s}`)}</dt><dd>{w.n(o[s])}</dd><div className="track"><i style={{ width: `${(o[s] / o.pieces) * 100}%` }} /></div></div>)}</dl>;
 }

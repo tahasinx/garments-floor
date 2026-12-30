@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus, Scissors, Tickets as TicketsIcon, Trash2 } from 'lucide-react';
+import { ArrowLeft, CalendarCog, Plus, Scissors, Tickets as TicketsIcon, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { call, useApi, type Colour, type Lay, type OrderDetail } from '../api';
@@ -10,14 +10,17 @@ export function Order() {
   const { id } = useParams();
   const page = useApi<OrderDetail>(`/orders/${id}`, ['orders', 'line', 'quality']);
   const canPack = useCan('supervisor');
+  const canMove = useCan();
+  const [moving, setMoving] = useState(false);
   return <Loaded from={page}>{(d) => { const o = d.order; return <>
     <Link className="back" to="/orders"><ArrowLeft />{w.t('orders.title')}</Link>
     <Head title={o.number} lead={<>{o.buyer}, {w.text(o.style)}</>}><RiskTag risk={o.risk} /></Head>
     <dl className="figures">
       <Figure label={w.t('stage.ordered')} value={w.n(o.pieces)} more={[o.rejected > 0 && w.t('order.rejected', { n: o.rejected }), o.inRework > 0 && w.t('order.rework', { n: o.inRework })].filter(Boolean).join(', ')} />
-      <Figure label={w.t('orders.shipDate')} value={w.day(o.shipOn)} />
+      <Figure label={w.t('orders.shipDate')} value={w.day(o.shipOn)} more={canMove && <button className="link" onClick={() => setMoving(true)}><CalendarCog />{w.t('order.changeDate')}</button>} />
       <Figure label={w.t('orders.ready')} value={o.readyOn ? w.day(o.readyOn) : '–'} more={o.readyOn ? undefined : w.t('orders.noDate')} />
     </dl>
+    {moving && <ShipDate id={o.id} now={o.shipOn} onClose={() => setMoving(false)} onDone={page.set} />}
     <section className="card"><h2>{w.t('orders.progress')}</h2><Stages order={o} /></section>
     {canPack && o.sewn > 0 && <section className="card"><h2>{w.t('order.move')}</h2><div className="pair">
       <Move key={`f${d.canFinish}`} id={o.id} stage="finished" label={w.t('order.finish')} free={d.canFinish} onDone={page.set} />
@@ -25,6 +28,15 @@ export function Order() {
     </div></section>}
     {d.colours.map((c) => <ColourCard key={c.colour.en} order={o.id} colour={c} lays={d.lays.filter((l) => l.colour.en === c.colour.en)} onDone={page.set} />)}
   </>; }}</Loaded>;
+}
+
+function ShipDate({ id, now, onClose, onDone }: { id: number; now: string; onClose: () => void; onDone: (d: OrderDetail) => void }) {
+  const w = useWords();
+  const [shipOn, setShipOn] = useState(now);
+  const { busy, run, note } = useAction();
+  return <Dialog title={w.t('order.changeDate')} onClose={onClose}><form onSubmit={submit(() => run(async () => { onDone(await call('PUT', `/orders/${id}/ship-date`, { shipOn })); onClose(); }))}>
+    <Field label={w.t('orders.shipDate')}><input type="date" required value={shipOn} onChange={(e) => setShipOn(e.target.value)} /></Field>{note}
+    <div className="between"><button type="button" className="btn quiet" onClick={onClose}>{w.t('common.cancel')}</button><button className="btn main" disabled={busy}>{w.t('order.save')}</button></div></form></Dialog>;
 }
 
 function Move({ id, stage, label, free, onDone }: { id: number; stage: string; label: string; free: number; onDone: (d: OrderDetail) => void }) {

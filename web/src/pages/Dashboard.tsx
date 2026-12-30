@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, ChevronRight, ClipboardList, Gauge, PackageCheck, Scissors, Shirt, ShieldCheck, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { CalendarRange, ChartNoAxesColumn, ChevronRight, ClipboardList, Gauge, PackageCheck, Scissors, Shirt, ShieldCheck, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useApi, type Floor, type Order, type Overview, type Role } from '../api';
@@ -50,12 +50,15 @@ export function Dashboard() {
       ['cutting', x.laysToCut, 'dash.toCut', '/orders', Scissors, 'cut'],
       ['supervisor', x.piecesToFinish, 'dash.toFinish', '/orders', Shirt, 'order'],
       ['supervisor', x.piecesToPack, 'dash.toPack', '/orders', PackageCheck, 'order'],
+      ['manager', x.ordersToSchedule, 'dash.toSchedule', '/planning', CalendarRange, 'order'],
+      ['supervisor', x.machinesToService, 'dash.toService', '/machines', Wrench, 'cut'],
       ['quality', x.piecesToRepair, 'dash.toRepair', '/quality', Wrench, 'quality'],
       ['quality', x.piecesToInspect, 'dash.toInspect', '/quality', ShieldCheck, 'quality'],
     ] as [Role, number, Key, string, LucideIcon, Part][]).filter(([role, n]) => n > 0 && can(me, role));
     const risky = orders.data?.filter((r) => r.risk === 'late' || r.risk === 'tight' || r.risk === 'stalled').length;
     return <>
       <Head title={w.t('nav.dashboard')} lead={<>{w.day(o.now)}, {w.time(o.now)}</>} />
+      {o.people === 0 && can(me) && <section className="card start"><div><h2>{w.t('dash.start')}</h2><p className="soft">{w.t('dash.startText')}</p></div><Link className="btn main" to="/settings/lines">{w.t('nav.settings')}<ChevronRight /></Link></section>}
       <div className="kpis">
         <Kpi icon={Shirt} part="floor" label={w.t('dash.made')} value={w.n(o.made)} note={w.t('line.target', { n: o.targetNow })} />
         <Kpi icon={Gauge} part="balance" label={w.t('dash.efficiency')} value={w.percent(o.efficiency)} note={w.t('dash.present', { n: o.present, all: o.people })} />
@@ -76,7 +79,7 @@ export function Dashboard() {
             {can(me, 'accounts') && <li><Tile part="pay" icon={Wallet} /><Link to="/pay">{w.t('dash.payday', { month: w.month(month[0]!, month[1]!) })}</Link><ChevronRight /></li>}
             {tasks.length === 0 && !can(me, 'accounts') && <li className="soft">{w.t('dash.nothing')}</li>}
           </ul></section>
-          <section className="card"><h2>{w.t('dash.lines')}</h2><Loaded from={floor}>{(f) => <ul className="list lines-now">{f.lines.map((l) => <li key={l.id}><div><Link to={`/lines/${l.id}`}><b>{w.text(l.name)}</b></Link><small>{w.text(l.style)}</small></div><Pace line={l} now={f.now} /></li>)}</ul>}</Loaded></section>
+          <section className="card"><h2>{w.t('dash.lines')}</h2><Loaded from={floor}>{(f) => <ul className="list lines-now">{f.lines.map((l) => <li key={l.id}><div><Link to={`/lines/${l.id}`}><b>{w.text(l.name)}</b></Link><small>{l.style && w.text(l.style)}</small></div><Pace line={l} now={f.now} /></li>)}</ul>}</Loaded></section>
         </div>
       </div>
     </>;

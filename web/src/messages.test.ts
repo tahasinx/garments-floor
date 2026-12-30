@@ -17,9 +17,14 @@ test('every rule the server can break has a sentence', () => {
     const path = `${dir}/${f.name}`;
     return f.isDirectory() ? (/^(bin|obj|wwwroot)$/.test(f.name) ? '' : read(path)) : path.endsWith('.cs') ? readFileSync(path, 'utf8') : '';
   }).join('\n');
-  const codes = [...read('../src').matchAll(/"((?:scan|stop|attendance|order|cut|bundle|stage|defect|inspection|login)\.\w+)"/g)].map((m) => `error.${m[1]}`);
-  expect(codes.length).toBeGreaterThan(25);
-  for (const code of codes) expect(messages, code).toHaveProperty([code]);
+  const source = read('../src');
+  const errors = [...source.matchAll(/RuleException\((?:[^"()]*\? )?"([\w.]+)"(?: : "([\w.]+)")?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean).map((c) => `error.${c}`);
+  expect(errors.length).toBeGreaterThan(70);
+  for (const code of errors) expect(messages, code).toHaveProperty([code!]);
+  // The activity list is put into words in the same way.
+  const notes = source.split('\n').filter((l) => l.includes('.Note(')).flatMap((l) => [...l.matchAll(/"([a-z]+\.[a-zA-Z]+)"/g)].map((m) => `audit.${m[1]}`));
+  expect(notes.length).toBeGreaterThan(30);
+  for (const code of notes) expect(messages, code).toHaveProperty([code]);
 });
 
 test('values are put in place', () => {

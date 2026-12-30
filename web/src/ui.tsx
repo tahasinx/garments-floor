@@ -1,5 +1,5 @@
 import { CircleCheck, CircleX, type LucideIcon } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { cloneElement, createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { ApiError, type Me, type Role, type Text } from './api';
 import { messages, translate, type Key, type Lang } from './messages';
 
@@ -22,6 +22,8 @@ export function words(lang: Lang) {
     time: (at: string) => new Intl.DateTimeFormat(locale[lang], { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zone }).format(new Date(at)),
     clock: (hhmm: string) => hhmm.split(':').map((p) => new Intl.NumberFormat(locale[lang], { minimumIntegerDigits: 2 }).format(Number(p))).join(':'),
     day: (date: string) => new Intl.DateTimeFormat(locale[lang], { day: 'numeric', month: 'short', timeZone: zone }).format(new Date(date.length === 10 ? `${date}T00:00:00+06:00` : date)),
+    /** The time today, the day and time otherwise. */
+    moment: (at: string) => new Intl.DateTimeFormat(locale[lang], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zone }).format(new Date(at)),
     month: (y: number, m: number) => new Intl.DateTimeFormat(locale[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, 1)),
     error: (e: ApiError) => {
       const key = `error.${e.code}`;
@@ -51,10 +53,10 @@ export function useAction() {
   const w = useWords();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const run = async (work: () => Promise<string | void>) => {
+  const run = async (work: () => Promise<string | void | unknown>) => {
     if (busy) return;
     setBusy(true); setNote(null);
-    try { const text = await work(); if (text) setNote({ ok: true, text }); }
+    try { const text = await work(); if (typeof text === 'string' && text) setNote({ ok: true, text }); }
     catch (e) { setNote({ ok: false, text: w.error(e instanceof ApiError ? e : new ApiError('unknown')) }); }
     finally { setBusy(false); }
   };
@@ -62,8 +64,10 @@ export function useAction() {
 }
 export const submit = (work: () => void) => (e: FormEvent) => { e.preventDefault(); work(); };
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
+/** Ties label and hint to the control by id. A label wrapped around a dropdown would read out all of its options. */
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactElement<{ id?: string; 'aria-describedby'?: string }> }) {
+  const id = useId();
+  return <div className="field"><label htmlFor={id}>{label}</label>{cloneElement(children, { id, 'aria-describedby': hint ? `${id}-hint` : undefined })}{hint && <small id={`${id}-hint`}>{hint}</small>}</div>;
 }
 export function NumberInput({ value, onChange, ...rest }: { value: number; onChange: (v: number) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
   // An emptied box stays empty while typing instead of jumping to 0.
@@ -78,8 +82,8 @@ export function Tag({ tone, icon: Icon, children }: { tone: 'good' | 'warn' | 'b
 export function Head({ title, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) {
   return <header className="head"><div><h1>{title}</h1>{lead && <p>{lead}</p>}</div>{children && <div className="actions">{children}</div>}</header>;
 }
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
-  return <dialog ref={ref} onClose={onClose} aria-label={title}><h2>{title}</h2>{children}</dialog>;
+  return <dialog ref={ref} className={wide ? 'wide' : undefined} onClose={onClose} aria-label={title}><h2>{title}</h2>{children}</dialog>;
 }

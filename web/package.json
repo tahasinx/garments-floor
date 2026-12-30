@@ -5,12 +5,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run src", "e2e": "playwright test"
+    "test": "vitest run src",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/anek-bangla": "^6.0.0",
     "@fontsource-variable/archivo": "^6.0.2",
     "@microsoft/signalr": "^11.0.0",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.97.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

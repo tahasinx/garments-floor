@@ -1,8 +1,10 @@
-import { ChartNoAxesColumn, ChevronsUpDown, ClipboardList, House, LayoutDashboard, LogOut, Menu, PanelLeft, ScanLine, Search, Shirt, ShieldCheck, Ticket, UserRound, UsersRound, Wallet, X, type LucideIcon } from 'lucide-react';
+import { CalendarRange, ChartNoAxesColumn, ChevronsUpDown, ClipboardList, History, House, KeyRound, LayoutDashboard, LogOut, Menu, PanelLeft, ScanLine, Search, Settings2, Shirt, ShieldCheck, Ticket, UserRound, UsersRound, Wallet, Wrench, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { call, connect, useApi, type Hit, type Overview, type Role, type Waiting } from './api';
 import type { Key } from './messages';
+import { useScans, useSending } from './offline';
+import { AlertBell } from './pages/Alerts';
 import { Preferences, recall, remember } from './Preferences';
 import { can, useMe, useWords } from './ui';
 
@@ -12,16 +14,20 @@ export function Tile({ part, icon: Icon }: { part?: Part; icon: LucideIcon }) {
   return <span className={`tile ${part ? `p-${part}` : ''}`} aria-hidden="true"><Icon /></span>;
 }
 type Item = { to: string; label: Key; icon: LucideIcon; part?: Part; roles?: Role[]; count?: (w: Waiting) => number; for?: Role };
-export const groups: { title: Key; items: Item[] }[] = [
+const groups: { title: Key; items: Item[] }[] = [
   { title: 'nav.overview', items: [{ to: '/dashboard', label: 'nav.dashboard', icon: LayoutDashboard }] },
   { title: 'nav.production', items: [
     { to: '/floor', label: 'nav.floor', icon: ChartNoAxesColumn, part: 'floor', count: (w) => w.stoppedLines, for: 'supervisor' },
     { to: '/scan', label: 'nav.scan', icon: ScanLine, part: 'cut' },
+    { to: '/planning', label: 'nav.planning', icon: CalendarRange, part: 'order', count: (w) => w.ordersToSchedule, for: 'manager' },
     { to: '/quality', label: 'nav.quality', icon: ShieldCheck, part: 'quality', count: (w) => w.piecesToRepair, for: 'quality' },
-    { to: '/balance', label: 'nav.balance', icon: UsersRound, part: 'balance' }] },
+    { to: '/balance', label: 'nav.balance', icon: UsersRound, part: 'balance' },
+    { to: '/machines', label: 'nav.machines', icon: Wrench, part: 'cut', count: (w) => w.machinesToService, for: 'supervisor' }] },
   { title: 'nav.office', items: [
     { to: '/orders', label: 'nav.orders', icon: ClipboardList, part: 'order', count: (w) => w.laysToCut, for: 'cutting' },
-    { to: '/pay', label: 'nav.pay', icon: Wallet, part: 'pay', roles: ['accounts'] }] },
+    { to: '/pay', label: 'nav.pay', icon: Wallet, part: 'pay', roles: ['accounts'] },
+    { to: '/activity', label: 'nav.activity', icon: History, roles: ['manager'] },
+    { to: '/settings', label: 'nav.settings', icon: Settings2, roles: ['manager'] }] },
 ];
 
 function AccountMenu({ signOut, children }: { signOut: () => void; children: ReactNode }) {
@@ -38,7 +44,7 @@ function AccountMenu({ signOut, children }: { signOut: () => void; children: Rea
   }, [open]);
   return <div ref={box} className="me">
     <button className="who" aria-expanded={open} aria-label={w.t('nav.account', { name: w.text(me.name) })} onClick={() => setOpen(!open)}>{children}</button>
-    {open && <div className="pop"><Link to="/"><House />{w.t('nav.home')}</Link><button onClick={signOut}><LogOut />{w.t('nav.signOut')}</button></div>}
+    {open && <div className="pop"><Link to="/"><House />{w.t('nav.home')}</Link><Link to="/password"><KeyRound />{w.t('nav.password')}</Link><button onClick={signOut}><LogOut />{w.t('nav.signOut')}</button></div>}
   </div>;
 }
 
@@ -85,6 +91,8 @@ export function Shell({ signOut }: { signOut: () => void }) {
   const [open, setOpen] = useState(false);
   const [finding, setFinding] = useState(false);
   useEffect(connect, []);
+  useSending(me.email, can(me, 'supervisor'));
+  const unsent = useScans().length;
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -98,11 +106,12 @@ export function Shell({ signOut }: { signOut: () => void }) {
     <a className="skip" href="#main">{w.t('nav.skip')}</a>
     <button className="scrim" tabIndex={-1} aria-label={w.t('nav.close')} onClick={() => setOpen(false)} />
     <aside className="side">
-      <Link className="brand" to="/dashboard" aria-label={w.t('nav.dashboard')}><span className="mark"><Shirt /></span><b>{w.t('app.name')}</b></Link>
+      <Link className="brand" to="/dashboard" aria-label={w.t('nav.dashboard')}><span className="mark"><Shirt /></span><span className="brand-text"><b>{w.t('app.name')}</b>{me.factory && <small>{me.factory}</small>}</span></Link>
       <nav aria-label={w.t('nav.menu')}>{groups.map((g) => <div key={g.title} className="group"><p>{w.t(g.title)}</p>
         {g.items.filter((i) => !i.roles || can(me, ...i.roles)).map((i) => {
           const n = overview.data && i.count && can(me, i.for!) ? i.count(overview.data.waiting) : 0;
-          return <NavLink key={i.to} to={i.to} title={slim ? w.t(i.label) : undefined}><i.icon /><span className="label">{w.t(i.label)}</span>{n > 0 && <span className="n" aria-label={w.t('nav.waiting', { n })}>{w.n(n)}</span>}</NavLink>;
+          const mine = i.to === '/scan' ? unsent : n;
+          return <NavLink key={i.to} to={i.to} title={slim ? w.t(i.label) : undefined}><i.icon /><span className="label">{w.t(i.label)}</span>{mine > 0 && <span className="n" aria-label={w.t('nav.waiting', { n: mine })}>{w.n(mine)}</span>}</NavLink>;
         })}</div>)}</nav>
       <AccountMenu signOut={signOut}><span className="face" aria-hidden="true">{[...w.text(me.name)][0]}</span><span className="label"><b>{w.text(me.name)}</b><small>{w.t(`role.${me.role}`)}</small></span><ChevronsUpDown className="more" /></AccountMenu>
     </aside>
@@ -111,7 +120,7 @@ export function Shell({ signOut }: { signOut: () => void }) {
         <button className="btn quiet square only-small" aria-label={w.t('nav.open')} aria-expanded={open} onClick={() => setOpen(true)}><Menu /></button>
         <button className="btn quiet square only-wide" aria-label={w.t(slim ? 'nav.widen' : 'nav.narrow')} onClick={() => { remember('slim', String(!slim)); setSlim(!slim); }}><PanelLeft /></button>
         <button className="btn find" onClick={() => setFinding(true)}><Search />{w.t('search.open')}<kbd className="only-wide">Ctrl K</kbd></button>
-        <span className="gap" /><Preferences />
+        <span className="gap" /><AlertBell /><Preferences />
       </header>
       <main id="main"><Outlet /></main>
     </div>
