@@ -23,7 +23,7 @@ export function Floor() {
     setBoard(!board);
     if (board) { if (document.fullscreenElement) void document.exitFullscreen(); } else void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
-  return <div className={board ? 'board' : ''}><Loaded from={floor}>{(f) => <>
+  return <div className={board ? 'board' : undefined}><Loaded from={floor}>{(f) => <>
     <Head title={w.t('floor.title')} lead={f.shiftOver ? w.t('floor.over') : undefined}>
       <time className="wall">{w.time(f.now)}</time>
       {online ? <Tag tone="good" icon={Wifi}>{w.t('floor.live')}</Tag> : <Tag tone="warn" icon={WifiOff}>{w.t('floor.offline')}</Tag>}

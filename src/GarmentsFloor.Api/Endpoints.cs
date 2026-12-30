@@ -47,6 +47,8 @@ public static class Endpoints
         // Asked on every page load, so "nobody" is an answer here and not an error.
         api.MapGet("/auth/me", (ClaimsPrincipal who, FloorStore store) => store.Use(d => d.Users.Find(u => u.Email == who.FindFirstValue(ClaimTypes.Email))) is { } u ? new Me(u.Email, u.Name, u.Role) : null).AllowAnonymous();
 
+        api.MapGet("/overview", (OverviewService s) => s.Get());
+        api.MapGet("/search", (string? q, OverviewService s) => s.Search(q));
         api.MapGet("/floor", (SewingService s) => s.Floor());
         api.MapGet("/lines/{id:int}", (int id, SewingService s) => s.Line(id));
         api.MapPost("/lines/{id:int}/stop", async (int id, StopInput input, SewingService s, FloorNews news) => { await news.Line(s.Stop(id, input.Reason)); return s.Line(id); }).RequireAuthorization(Can.Sew);

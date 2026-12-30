@@ -31,7 +31,7 @@ export function Line() {
   return <Loaded from={page}>{({ line: l, balancedPerHour, people, stoppages }) => {
     const now = l.stopped && stoppages[0] ? new Date(Date.parse(l.stopped.from) + stoppages[0].minutes * 60000).toISOString() : new Date().toISOString();
     return <>
-      <Link className="back" to="/"><ArrowLeft />{w.t('floor.title')}</Link>
+      <Link className="back" to="/floor"><ArrowLeft />{w.t('floor.title')}</Link>
       <Head title={w.text(l.name)} lead={<>{w.text(l.style)}, {l.buyer} {l.orderNumber}</>}>
         <Pace line={l} now={now} />
         {canRun && (l.stopped

@@ -12,7 +12,7 @@ public class ApiTests
     public async Task Nothing_is_readable_without_signing_in()
     {
         await using var f = await Factory.Open();
-        foreach (var url in new[] { "/api/floor", "/api/orders", "/api/pay/2026/12", "/api/bundles/B000001", "/hub/negotiate" })
+        foreach (var url in new[] { "/api/floor", "/api/overview", "/api/search?q=nv", "/api/orders", "/api/pay/2026/12", "/api/bundles/B000001", "/hub/negotiate" })
             Assert.Equal(401, (int)(await f.Visitor().GetAsync(url)).StatusCode);
     }
 
@@ -166,6 +166,34 @@ public class ApiTests
             var twelfths = row["work"]!.AsArray().Sum(w => (long)w!.Int("pieces") * w!.Int("paisaPerDozen"));
             Assert.Equal((twelfths + 11) / 12, row["earned"]!.GetValue<long>());
         }
+    }
+
+    [Fact]
+    public async Task The_overview_agrees_with_the_floor_and_the_orders()
+    {
+        await using var f = await Factory.Open();
+        var client = await f.As("manager");
+        var overview = await client.Get("/api/overview");
+        var lines = (await client.Get("/api/floor"))["lines"]!.AsArray();
+        var orders = (await client.Get("/api/orders")).AsArray();
+        Assert.Equal(lines.Sum(l => l!.Int("made")), overview.Int("made"));
+        var today = overview["days"]!.AsArray().Last()!;
+        Assert.Equal(overview.Int("made"), today.Int("made"));
+        Assert.Equal(orders.Sum(o => o!.Int("finished") - o!.Int("packed")), overview["waiting"]!.Int("piecesToPack"));
+        Assert.Equal(1, overview["waiting"]!.Int("stoppedLines"));
+    }
+
+    [Theory]
+    [InlineData("nv-44", "order", "/orders/1")]
+    [InlineData("e101", "operator", "/lines/1")]
+    [InlineData("রিনা", "operator", "/lines/1")]
+    [InlineData("b000200", "bundle", "/scan/B000200")]
+    public async Task Search_finds_orders_people_and_bundles(string text, string kind, string path)
+    {
+        await using var f = await Factory.Open();
+        var hit = (await (await f.As("quality")).Get($"/api/search?q={Uri.EscapeDataString(text)}"))[0]!;
+        Assert.Equal(kind, hit["kind"]!.ToString());
+        Assert.Equal(path, hit["path"]!.ToString());
     }
 
     [Fact]

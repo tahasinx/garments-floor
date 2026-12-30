@@ -4,6 +4,10 @@ Runs the production floor of a garments factory: cutting, sewing lines, quality,
 
 ![The sewing floor, live](docs/floor.png)
 
+![The dashboard](docs/dashboard.png)
+
+![The floor in Bangla, dark theme](docs/floor-bangla.png)
+
 ## What it does
 
 - **Cutting.** Splits an order into lays that cut exactly the ordered sizes, then prints a QR ticket for every bundle. A bundle never mixes two fabric rolls, because shades differ.
@@ -25,7 +29,7 @@ cd ..
 dotnet run --project src/GarmentsFloor.Api --urls http://localhost:5080
 ```
 
-Open http://localhost:5080 and pick a role on the sign-in page. The factory, its people and its buyers are invented. The demo clock starts at 14:20 and runs six times faster than real time until the shift ends.
+Open http://localhost:5080, choose **Open the demo** and pick a role. The factory, its people and its buyers are invented. The demo clock starts at 14:20 and runs six times faster than real time until the shift ends.
 
 ## How it is built
 

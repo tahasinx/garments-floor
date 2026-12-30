@@ -20,7 +20,7 @@ internal static class FloorApp
         var demo = new DemoData(DateTimeOffset.UtcNow.Day());
         services.AddSingleton(demo).AddSingleton(new FloorStore(demo.Data));
         services.AddSingleton<IFloorClock>(new DemoClock(demo.Start, demo.End, builder.Configuration.GetValue("Demo:Speed", 6.0)));
-        services.AddSingleton<SewingService>().AddSingleton<OrderService>().AddSingleton<QualityService>().AddSingleton<PayService>().AddSingleton<StyleService>().AddSingleton<FloorNews>();
+        services.AddSingleton<SewingService>().AddSingleton<OrderService>().AddSingleton<QualityService>().AddSingleton<PayService>().AddSingleton<StyleService>().AddSingleton<OverviewService>().AddSingleton<FloorNews>();
         if (builder.Configuration.GetValue("Demo:Live", true)) services.AddHostedService<DemoFloor>();
 
         services.AddSignalR();

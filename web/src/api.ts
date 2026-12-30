@@ -31,6 +31,10 @@ export type Balance = { operators: number; smv: number; piecesPerHour: number; e
 export type PayRow = { operatorId: number; code: string; name: Text; line: Text; days: number; pieces: number; earned: number; guaranteed: number; topUp: number; total: number; work: { operation: Text; style: string; pieces: number; paisaPerDozen: number }[] };
 export type Pay = { year: number; month: number; workdays: number; total: number; topUp: number; rows: PayRow[] };
 
+export type Waiting = { stoppedLines: number; coloursToPlan: number; laysToCut: number; piecesToFinish: number; piecesToPack: number; piecesToRepair: number; piecesToInspect: number };
+export type Overview = { now: string; made: number; targetNow: number; targetDay: number; efficiency: number; present: number; people: number; faultsPerHundred: number; faults: number; waiting: Waiting; days: { day: string; made: number; today: boolean; lines: { line: Text; made: number }[] }[] };
+export type Hit = { kind: 'order' | 'operator' | 'bundle'; path: string; title: Text; detail: Text };
+
 /** The server sends a code and values. The page turns them into a sentence in the reader's language. */
 export class ApiError extends Error {
   constructor(readonly code: string, readonly values: string[] = []) { super(code); }

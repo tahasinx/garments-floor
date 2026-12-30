@@ -1,13 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const enter = async (page: Page, role: string) => {
-  await page.goto('/');
+  await page.goto('/login');
   await page.getByRole('button', { name: role, exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Sewing floor' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 };
 
 test('a wrong password is explained', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('link', { name: 'Open the demo' }).first().click();
   await page.getByLabel('Email').fill('manager@garments.demo');
   await page.getByLabel('Password').fill('wrong');
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -50,6 +51,7 @@ test('a scan and a stop on one screen appear on another without reloading', asyn
   const wall = await (await browser.newContext()).newPage();
   const desk = await (await browser.newContext()).newPage();
   await enter(wall, 'Accounts');
+  await wall.getByRole('link', { name: 'Sewing floor' }).click();
   await expect(wall.getByText('Live')).toBeVisible();
   await enter(desk, 'Line supervisor');
 
@@ -92,7 +94,19 @@ test('a fault is recorded against whoever sewed it and then repaired', async ({ 
 test('pay is hidden from the floor, and Bangla uses Bangla digits', async ({ page }) => {
   await enter(page, 'Line supervisor');
   await expect(page.getByRole('link', { name: 'Pay' })).toHaveCount(0);
+  await page.goto('/pay');
+  await expect(page).toHaveURL(/dashboard/);
+  await page.goto('/floor');
   await page.getByRole('button', { name: 'বাংলা' }).click();
   await expect(page.getByRole('heading', { name: 'সেলাই ফ্লোর' })).toBeVisible();
   await expect(page.locator('.made b').first()).toHaveText(/^[০-৯,]+$/);
+});
+
+test('search opens a bundle from the keyboard', async ({ page }) => {
+  await enter(page, 'Quality inspector');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('textbox', { name: 'Search' }).fill('b000200');
+  await expect(page.locator('.hits').getByText('B000200')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/scan\/B000200/);
 });

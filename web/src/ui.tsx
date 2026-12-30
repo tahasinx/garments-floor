@@ -35,7 +35,9 @@ type App = { w: Words; me: Me | null; setLang: (l: Lang) => void };
 export const AppContext = createContext<App>(null!);
 export const useWords = () => useContext(AppContext).w;
 export const useMe = () => useContext(AppContext).me!;
-export const useCan = (...roles: Role[]) => { const { role } = useMe(); return role === 'manager' || roles.includes(role); };
+/** The server decides. This only keeps buttons away from people they would not work for. */
+export const can = (me: Me, ...roles: Role[]) => me.role === 'manager' || roles.includes(me.role);
+export const useCan = (...roles: Role[]) => can(useMe(), ...roles);
 
 export function Loaded<T>({ from, children }: { from: { data?: T; error?: ApiError; reload: () => void }; children: (data: T) => ReactNode }) {
   const w = useWords();
