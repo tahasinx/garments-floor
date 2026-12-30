@@ -84,14 +84,14 @@ public sealed class DemoData
     }
 
     private void Style(string code, Text name, params (string En, string Bn, string Machine, decimal Smv, int Rate)[] steps) =>
-        Data.Styles.Add(new(Data.Styles.Count + 1, code, name, [.. steps.Select((s, i) => new StyleOperation((i + 1) * 10, new(s.En, s.Bn), s.Machine, s.Smv, s.Rate))]));
+        Data.Styles.Add(new(Data.Styles.Count + 1, code, name, [.. steps.Select((s, i) => new StyleOperation((i + 1) * 10, new(s.En, s.Bn), s.Machine, s.Smv, s.Rate * 17 / 10))]));
 
     private void AddOrders(DateOnly today)
     {
         string[] letters = ["S", "M", "L", "XL", "XXL"];
         string[] waists = ["30", "32", "34", "36", "38"];
         Order("NV-4471", "Nordvik", 1, today.AddDays(12), Colour("Navy", "নেভি", "#25345c", letters, 420, 860, 980, 640, 300), Colour("Bottle green", "বটল গ্রিন", "#1d5a43", letters, 380, 760, 840, 560, 260));
-        Order("LM-2093", "Lumo Basics", 2, today.AddDays(5), Colour("White", "সাদা", "#f1f1ec", letters, 700, 1400, 1500, 900, 400), Colour("Black", "কালো", "#26262a", letters, 620, 1200, 1340, 760, 380));
+        Order("LM-2093", "Lumo Basics", 2, today.AddDays(7), Colour("White", "সাদা", "#f1f1ec", letters, 700, 1400, 1500, 900, 400), Colour("Black", "কালো", "#26262a", letters, 620, 1200, 1340, 760, 380));
         Order("HB-0815", "Haberland", 3, today.AddDays(7), Colour("Khaki", "খাকি", "#b39b6d", waists, 360, 720, 760, 480, 200), Colour("Olive", "জলপাই", "#6a6b3c", waists, 240, 480, 520, 320, 160));
         Order("NV-4502", "Nordvik", 4, today.AddDays(46), Colour("Heather grey", "হালকা ধূসর", "#a9adb3", letters, 300, 600, 660, 420, 220), Colour("Rust", "মরিচা লাল", "#a4492c", letters, 160, 320, 360, 240, 120));
 
@@ -170,7 +170,6 @@ public sealed class DemoData
 
         var minute = 0.0;
         var total = _days.Count * Data.Shift.Minutes;
-        var count = 0;
         foreach (var bundle in Data.Bundles.Values.Where(b => b.OrderId == order.Id).OrderBy(b => b.Bundle.Number))
         {
             var at = minute;
@@ -188,7 +187,7 @@ public sealed class DemoData
                 good -= rejected;
                 var present = seats[step.Sequence].Where(p => Data.Attendance.Contains((p.Id, day))).ToList();
                 if (present.Count == 0) { present = seats[step.Sequence]; Data.Attendance.Add((present[0].Id, day)); }
-                yield return new(line.Id, bundle.Code, step.Sequence, present[count++ % present.Count].Code, good, rejected, FactoryTime.On(day, Data.Shift.After(at % Data.Shift.Minutes)));
+                yield return new(line.Id, bundle.Code, step.Sequence, present[_random.Next(present.Count)].Code, good, rejected, FactoryTime.On(day, Data.Shift.After(at % Data.Shift.Minutes)));
             }
             if (minute > total) yield break;
         }
@@ -201,15 +200,15 @@ public sealed class DemoData
         {
             foreach (var scan in bundle.Route.Scans.Where(s => s.Good > 0))
             {
-                var chance = scan.OperatorId % 9 == 4 ? 16 : 55;
+                var chance = scan.OperatorId % 13 == 4 ? 12 : 60;
                 if (_random.Next(chance) != 0) continue;
                 var found = scan.At.AddMinutes(4);
-                var recent = Start - found < TimeSpan.FromHours(3);
+                var recent = Start - found < TimeSpan.FromHours(6);
                 if (found > Start) continue;
                 Data.Defects.Add(new()
                 {
                     Id = Data.Defects.Count + 1, BundleCode = bundle.Code, OrderId = bundle.OrderId, LineId = bundle.LineId!.Value, Sequence = scan.Sequence, OperatorId = scan.OperatorId,
-                    Type = types[_random.Next(types.Length)], Pieces = _random.Next(1, 4), At = found, ReworkedAt = recent && _random.Next(2) == 0 ? null : found.AddMinutes(25) < Start ? found.AddMinutes(25) : null,
+                    Type = types[_random.Next(types.Length)], Pieces = _random.Next(1, 4), At = found, ReworkedAt = recent && _random.Next(3) != 0 ? null : found.AddMinutes(25) < Start ? found.AddMinutes(25) : null,
                 });
             }
         }
@@ -232,8 +231,8 @@ public sealed class DemoData
                 if (packed > 0) order.Stages.Add(new(Stage.Packed, packed, FactoryTime.On(_days[i], new(12, 50))));
             }
         }
-        Inspect(1, 1200, 0, 5, 9, 5);
-        Inspect(2, 2400, 0, 9, 11, 6);
+        Inspect(1, 1200, 0, 3, 6, 5);
+        Inspect(2, 2400, 0, 6, 8, 6);
         Inspect(3, 500, 0, 7, 4, 7);
     }
 

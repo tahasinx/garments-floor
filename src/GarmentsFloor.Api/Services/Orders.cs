@@ -5,7 +5,7 @@ using GarmentsFloor.Domain.Orders;
 
 namespace GarmentsFloor.Api.Services;
 
-public sealed record OrderView(int Id, string Number, string Buyer, Text Style, DateOnly ShipOn, int Pieces, int Cut, int Sewn, int Finished, int Packed, int Rejected, int InRework, DateOnly? ReadyOn, ShipmentRisk Risk);
+public sealed record OrderView(int Id, string Number, string Buyer, Text Style, DateOnly ShipOn, int Pieces, int Cut, int Sewn, int Finished, int Packed, int Rejected, int InRework, DateOnly? ReadyOn, ShipmentRisk? Risk);
 public sealed record LayView(int Id, Text Colour, string Swatch, int Number, int Plies, int Pieces, IReadOnlyList<SizeQuantity> Marker, DateTimeOffset? CutAt, int Bundles);
 public sealed record OrderDetail(OrderView Order, IReadOnlyList<ColourQuantity> Colours, IReadOnlyList<LayView> Lays, int CanFinish, int CanPack);
 public sealed record OrderInput(string Number, string Buyer, int StyleId, DateOnly ShipOn, IReadOnlyList<ColourQuantity> Colours);
@@ -124,7 +124,9 @@ public sealed class OrderService(FloorStore store, IFloorClock clock)
             ? ShipmentForecast.Project(0, recent, today, order.ShipOn, d.Calendar)
             : ShipmentForecast.Project(order.Pieces - packed + packedToday, recent, today.AddDays(-1), order.ShipOn, d.Calendar);
         return new(order.Id, order.Number, order.Buyer, d.StyleOf(order).Name, order.ShipOn, order.Pieces, bundles.Sum(b => b.Bundle.Pieces), bundles.Sum(b => b.Route.Finished),
-            order.At(Stage.Finished), packed, bundles.Sum(b => b.Route.Rejected), InRework(d, order), forecast.ReadyOn, forecast.Risk);
+            order.At(Stage.Finished), packed, bundles.Sum(b => b.Route.Rejected), InRework(d, order), forecast.ReadyOn,
+            // Nothing packed on any day means there is no speed to judge by yet, not that work has stopped.
+            order.Stages.Exists(s => s.Stage == Stage.Packed) ? forecast.Risk : null);
     }
 
     private OrderDetail Detail(FloorData d, Order order)

@@ -44,7 +44,8 @@ public static class Endpoints
             return new Me(user.Email, user.Name, user.Role);
         }).AllowAnonymous().RequireRateLimiting("login");
         api.MapPost("/auth/logout", async (HttpContext http) => { await http.SignOutAsync(); return Results.NoContent(); });
-        api.MapGet("/auth/me", (ClaimsPrincipal who, FloorStore store) => store.Use(d => d.Users.Find(u => u.Email == who.FindFirstValue(ClaimTypes.Email))) is { } u ? Results.Ok(new Me(u.Email, u.Name, u.Role)) : Results.Unauthorized());
+        // Asked on every page load, so "nobody" is an answer here and not an error.
+        api.MapGet("/auth/me", (ClaimsPrincipal who, FloorStore store) => store.Use(d => d.Users.Find(u => u.Email == who.FindFirstValue(ClaimTypes.Email))) is { } u ? new Me(u.Email, u.Name, u.Role) : null).AllowAnonymous();
 
         api.MapGet("/floor", (SewingService s) => s.Floor());
         api.MapGet("/lines/{id:int}", (int id, SewingService s) => s.Line(id));
