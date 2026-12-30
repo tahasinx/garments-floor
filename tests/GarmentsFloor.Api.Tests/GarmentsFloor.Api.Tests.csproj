@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <NoWarn>$(NoWarn);CA1707;CA1822;CA1861;CA1001;CA2234</NoWarn>
+    <NoWarn>$(NoWarn);CA1707;CA1822;CA1861;CA1001;CA2234;CA1515</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.*" />
+    <PackageReference Include="xunit" Version="2.9.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.*" />
     <ProjectReference Include="../../src/GarmentsFloor.Api/GarmentsFloor.Api.csproj" />
-    <Compile Include="../GarmentsFloor.Domain.Tests/TemporaryRunner.cs" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,31 @@
+# docker compose up --build, then open http://localhost:8080
+services:
+  database:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      # Reachable from this machine only. Put your own password in a .env file for anything but a trial.
+      MSSQL_SA_PASSWORD: ${DATABASE_PASSWORD:-Local-only-1}
+    ports: ["127.0.0.1:1433:1433"]
+    volumes: ["database:/var/opt/mssql"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+  app:
+    build: .
+    depends_on:
+      database: { condition: service_healthy }
+    environment:
+      ConnectionStrings__Floor: Server=database;Database=floor;User Id=sa;Password=${DATABASE_PASSWORD:-Local-only-1};TrustServerCertificate=true
+      # true: the invented factory, started afresh each time. false: an empty factory that keeps its data.
+      Demo__On: ${DEMO:-true}
+    ports: ["${PORT:-8080}:8080"]
+    volumes: ["keys:/keys"]
+    restart: unless-stopped
+volumes:
+  database:
+  keys:

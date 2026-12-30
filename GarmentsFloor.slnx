@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GarmentsFloor.Domain/GarmentsFloor.Domain.csproj" />
+    <Project Path="src/GarmentsFloor.Api/GarmentsFloor.Api.csproj" />
+    <Project Path="src/GarmentsFloor.SqlServer/GarmentsFloor.SqlServer.csproj" />
+    <Project Path="src/GarmentsFloor.Host/GarmentsFloor.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GarmentsFloor.Domain.Tests/GarmentsFloor.Domain.Tests.csproj" />
+    <Project Path="tests/GarmentsFloor.Api.Tests/GarmentsFloor.Api.Tests.csproj" />
+    <Project Path="tests/GarmentsFloor.SqlServer.Tests/GarmentsFloor.SqlServer.Tests.csproj" />
+  </Folder>
+</Solution>

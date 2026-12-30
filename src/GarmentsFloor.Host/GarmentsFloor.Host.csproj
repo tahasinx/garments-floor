@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../GarmentsFloor.SqlServer/GarmentsFloor.SqlServer.csproj" />
+    <!-- The web app is built into the Api project. The host serves the same files. -->
+    <Content Include="../GarmentsFloor.Api/wwwroot/**" LinkBase="web" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

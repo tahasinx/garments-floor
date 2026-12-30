@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CA1707;CA1822;CA1861;CA1001;CA2234;CA1515;xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.*" />
+    <PackageReference Include="xunit" Version="2.9.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.*" />
+    <ProjectReference Include="../../src/GarmentsFloor.SqlServer/GarmentsFloor.SqlServer.csproj" />
+    <!-- Every test of the API runs here once more, this time against a real SQL Server. -->
+    <Compile Include="../GarmentsFloor.Api.Tests/*.cs" LinkBase="Api" />
+  </ItemGroup>
+</Project>

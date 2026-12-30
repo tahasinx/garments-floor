@@ -18,46 +18,56 @@ public sealed class OrderService(FloorStore store, IFloorClock clock)
 {
     private const int RecentDays = 6;
 
-    public IReadOnlyList<OrderView> List() => store.Use(d => d.Orders.Select(o => View(d, o, clock.Now)).OrderBy(o => o.ShipOn).ToList());
+    public IReadOnlyList<OrderView> List() => store.Use(d =>
+    {
+        var plan = Planner.Build(d, Planner.Queues(d), clock.Now.Day());
+        return d.Orders.Select(o => View(d, o, clock.Now, plan)).OrderBy(o => o.ShipOn).ToList();
+    });
 
     public OrderDetail Get(int id) => store.Use(d => Detail(d, d.Order(id)));
 
-    public OrderDetail Create(OrderInput input) => store.Use(d =>
+    public OrderDetail Create(OrderInput input) => store.Change(c =>
     {
+        var d = c.Data;
         if (string.IsNullOrWhiteSpace(input.Number) || string.IsNullOrWhiteSpace(input.Buyer)) throw new RuleException("order.required");
         if (d.Orders.Exists(o => o.Number.Equals(input.Number.Trim(), StringComparison.OrdinalIgnoreCase))) throw new RuleException("order.numberTaken", input.Number.Trim());
         if (input.ShipOn <= clock.Now.Day()) throw new RuleException("order.shipDate");
-        if (input.Colours is not { Count: > 0 } || input.Colours.Any(c => string.IsNullOrWhiteSpace(c.Colour.En) || c.Pieces < 1 || c.Sizes.Any(s => s.Pieces is < 0 or > 100_000))) throw new RuleException("order.quantities");
-        if (input.Colours.Select(c => c.Colour.En.ToUpperInvariant()).Distinct().Count() != input.Colours.Count) throw new RuleException("order.colourTwice");
+        if (input.Colours is not { Count: > 0 } || input.Colours.Any(x => string.IsNullOrWhiteSpace(x.Colour.En) || x.Pieces < 1 || x.Sizes.Any(s => s.Pieces is < 0 or > 100_000))) throw new RuleException("order.quantities");
+        if (input.Colours.Select(x => x.Colour.En.ToUpperInvariant()).Distinct().Count() != input.Colours.Count) throw new RuleException("order.colourTwice");
         d.Style(input.StyleId);
         var order = new Order
         {
-            Id = d.Orders.Count == 0 ? 1 : d.Orders.Max(o => o.Id) + 1,
+            Id = SewingService.Next(d.Orders, o => o.Id),
             Number = input.Number.Trim(), Buyer = input.Buyer.Trim(), StyleId = input.StyleId, ShipOn = input.ShipOn, Colours = input.Colours,
         };
-        d.Orders.Add(order);
+        c.Add(order);
+        c.Note("order.create", order.Number, order.Buyer, order.Pieces);
         return Detail(d, order);
     });
 
-    public OrderDetail Plan(int id, PlanInput input) => store.Use(d =>
+    public OrderDetail Plan(int id, PlanInput input) => store.Change(c =>
     {
+        var d = c.Data;
         var order = d.Order(id);
-        var colour = order.Colours.FirstOrDefault(c => c.Colour.En == input.Colour) ?? throw new NotFoundException("colour");
+        var colour = order.Colours.FirstOrDefault(x => x.Colour.En == input.Colour) ?? throw new NotFoundException("colour");
         if (order.Lays.Exists(l => l.Colour == input.Colour && l.CutAt is not null)) throw new RuleException("cut.started");
         if (input.MaxPlies > 300 || input.MaxGarments > 24) throw new RuleException("cut.limits");
         var plan = CutPlanner.Plan(colour.Sizes, input.MaxPlies, input.MaxGarments);
-        order.Lays.RemoveAll(l => l.Colour == input.Colour);
-        AddLays(d, order, input.Colour, plan);
+        foreach (var old in order.Lays.Where(l => l.Colour == input.Colour).ToList()) c.Remove(old);
+        AddLays(c, order, input.Colour, plan);
+        c.Note("order.plan", order.Number, input.Colour, plan.Count);
         return Detail(d, order);
     });
 
-    public OrderDetail Cut(int id, int layId, CutInput input) => store.Use(d =>
+    public OrderDetail Cut(int id, int layId, CutInput input) => store.Change(c =>
     {
+        var d = c.Data;
         var order = d.Order(id);
         var lay = order.Lays.Find(l => l.Id == layId) ?? throw new NotFoundException("lay");
         if (lay.CutAt is not null) throw new RuleException("cut.already");
         if (input.Rolls.Any(r => string.IsNullOrWhiteSpace(r.RollNumber) || string.IsNullOrWhiteSpace(r.Shade))) throw new RuleException("cut.rolls");
-        CutLay(d, order, lay, input.Rolls, input.MaxPieces, clock.Now);
+        var tickets = CutLay(c, order, lay, input.Rolls, input.MaxPieces, clock.Now);
+        c.Note("order.cut", order.Number, lay.Colour, lay.Number, tickets.Count);
         return Detail(d, order);
     });
 
@@ -70,32 +80,34 @@ public sealed class OrderService(FloorStore store, IFloorClock clock)
             order.Colours.First(c => c.Colour.En == b.Colour).Colour, b.Bundle.Size, b.Bundle.Shade, b.Bundle.RollNumber, b.Bundle.Pieces, lay.Lay.Number)).ToList();
     });
 
-    public OrderDetail Move(int id, StageInput input) => store.Use(d =>
+    public OrderDetail Move(int id, StageInput input) => store.Change(c =>
     {
+        var d = c.Data;
         var order = d.Order(id);
         var free = input.Stage == Stage.Finished ? CanFinish(d, order) : CanPack(order);
         if (input.Pieces < 1) throw new RuleException("stage.quantity");
         if (input.Pieces > free) throw new RuleException(input.Stage == Stage.Finished ? "stage.tooManyFinished" : "stage.tooManyPacked", free);
-        order.Stages.Add(new(input.Stage, input.Pieces, clock.Now));
+        c.Add(new StageEntry { Id = SewingService.Next(d.Orders.SelectMany(o => o.Stages), s => s.Id), OrderId = order.Id, Stage = input.Stage, Pieces = input.Pieces, At = clock.Now });
+        c.Note(input.Stage == Stage.Finished ? "order.finished" : "order.packed", order.Number, input.Pieces);
         return Detail(d, order);
     });
 
-    internal static void AddLays(FloorData d, Order order, string colour, IEnumerable<Lay> plan)
+    internal static void AddLays(FloorChange c, Order order, string colour, IEnumerable<Lay> plan)
     {
-        var next = d.Orders.SelectMany(o => o.Lays).Select(l => l.Id).DefaultIfEmpty().Max() + 1;
-        foreach (var lay in plan) order.Lays.Add(new PlannedLay { Id = next++, Colour = colour, Lay = lay });
+        var next = SewingService.Next(c.Data.Orders.SelectMany(o => o.Lays), l => l.Id);
+        foreach (var lay in plan) c.Add(new PlannedLay { Id = next++, OrderId = order.Id, Colour = colour, Number = lay.Number, Plies = lay.Plies, Marker = lay.Marker });
     }
 
-    internal static IReadOnlyList<BundleTicket> CutLay(FloorData d, Order order, PlannedLay lay, IReadOnlyList<RollInLay> rolls, int maxPieces, DateTimeOffset at)
+    internal static IReadOnlyList<BundleTicket> CutLay(FloorChange c, Order order, PlannedLay lay, IReadOnlyList<RollInLay> rolls, int maxPieces, DateTimeOffset at)
     {
-        var route = d.StyleOf(order).Operations.Select(o => o.Sequence).ToArray();
         // Bundle numbers run on through the whole factory, so a ticket code is never printed twice.
-        var tickets = Bundler.Tie(lay.Lay, rolls, maxPieces, d.Bundles.Count + 1).Select(b => new BundleTicket
+        var tickets = Bundler.Tie(lay.Lay, rolls, maxPieces, c.Data.Bundles.Count + 1).Select(b => new BundleTicket
         {
-            Code = $"B{b.Number:000000}", OrderId = order.Id, LayId = lay.Id, Colour = lay.Colour, Bundle = b, Route = new(b.Pieces, route),
+            Code = $"B{b.Number:000000}", OrderId = order.Id, LayId = lay.Id, Colour = lay.Colour, Number = b.Number, Size = b.Size, Shade = b.Shade, RollNumber = b.RollNumber, FirstPly = b.FirstPly, LastPly = b.LastPly,
         }).ToList();
-        foreach (var ticket in tickets) d.Bundles.Add(ticket.Code, ticket);
+        foreach (var ticket in tickets) c.Add(ticket);
         lay.CutAt = at;
+        c.Update(lay);
         return tickets;
     }
 
@@ -105,7 +117,7 @@ public sealed class OrderService(FloorStore store, IFloorClock clock)
     private static int CanFinish(FloorData d, Order order) => Math.Max(0, Sewn(d, order) - InRework(d, order) - order.At(Stage.Finished));
     private static int CanPack(Order order) => order.At(Stage.Finished) - order.At(Stage.Packed);
 
-    private static OrderView View(FloorData d, Order order, DateTimeOffset now)
+    internal static OrderView View(FloorData d, Order order, DateTimeOffset now, FloorPlan plan)
     {
         var bundles = d.Bundles.Values.Where(b => b.OrderId == order.Id).ToList();
         var packed = order.At(Stage.Packed);
@@ -123,19 +135,31 @@ public sealed class OrderService(FloorStore store, IFloorClock clock)
         var forecast = packed >= order.Pieces
             ? ShipmentForecast.Project(0, recent, today, order.ShipOn, d.Calendar)
             : ShipmentForecast.Project(order.Pieces - packed + packedToday, recent, today.AddDays(-1), order.ShipOn, d.Calendar);
+        // Nothing packed on any day means there is no speed to judge by yet. Then the line plan gives the date.
+        var judged = order.Stages.Exists(s => s.Stage == Stage.Packed);
+        var (readyOn, risk) = judged ? (forecast.ReadyOn, (ShipmentRisk?)forecast.Risk) : (plan.Orders[order.Id].ReadyOn, plan.Orders[order.Id].Risk);
         return new(order.Id, order.Number, order.Buyer, d.StyleOf(order).Name, order.ShipOn, order.Pieces, bundles.Sum(b => b.Bundle.Pieces), bundles.Sum(b => b.Route.Finished),
-            order.At(Stage.Finished), packed, bundles.Sum(b => b.Route.Rejected), InRework(d, order), forecast.ReadyOn,
-            // Nothing packed on any day means there is no speed to judge by yet, not that work has stopped.
-            order.Stages.Exists(s => s.Stage == Stage.Packed) ? forecast.Risk : null);
+            order.At(Stage.Finished), packed, bundles.Sum(b => b.Route.Rejected), InRework(d, order), readyOn, risk);
     }
+
+    /// <summary>Moving the date is the buyer's decision. It is written down who agreed to it.</summary>
+    public OrderDetail SetShipDate(int id, DateOnly shipOn) => store.Change(c =>
+    {
+        var order = c.Data.Order(id);
+        if (shipOn <= clock.Now.Day()) throw new RuleException("order.shipDate");
+        c.Note("order.shipDate", order.Number, order.ShipOn.ToString("O", System.Globalization.CultureInfo.InvariantCulture), shipOn.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        order.ShipOn = shipOn;
+        c.Update(order);
+        return Detail(c.Data, order);
+    });
 
     private OrderDetail Detail(FloorData d, Order order)
     {
         var bundles = d.Bundles.Values.Where(b => b.OrderId == order.Id).GroupBy(b => b.LayId).ToDictionary(g => g.Key, g => g.Count());
-        return new(View(d, order, clock.Now), order.Colours, [.. order.Lays.Select(l =>
+        return new(View(d, order, clock.Now, Planner.Build(d, Planner.Queues(d), clock.Now.Day())), order.Colours, [.. order.Lays.Select(l =>
         {
             var colour = order.Colours.First(c => c.Colour.En == l.Colour);
-            return new LayView(l.Id, colour.Colour, colour.Swatch, l.Lay.Number, l.Lay.Plies, l.Lay.Pieces, l.Lay.Marker, l.CutAt, bundles.GetValueOrDefault(l.Id));
+            return new LayView(l.Id, colour.Colour, colour.Swatch, l.Number, l.Plies, l.Lay.Pieces, l.Marker, l.CutAt, bundles.GetValueOrDefault(l.Id));
         })], CanFinish(d, order), CanPack(order));
     }
 }

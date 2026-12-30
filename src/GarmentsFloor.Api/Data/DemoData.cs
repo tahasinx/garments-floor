@@ -16,7 +16,10 @@ public sealed class DemoData
     public const string Password = "floor-demo";
     private const int PastDays = 8;
 
-    public FloorData Data { get; } = new();
+    /// <summary>Every row of the invented factory, ready to be saved.</summary>
+    public IReadOnlyList<IRow> Rows => [.. _change.Changes.Select(c => c.Row)];
+    private FloorData Data => _change.Data;
+    private readonly FloorChange _change;
     public DateTimeOffset Start { get; }
     public DateTimeOffset End { get; }
     public Queue<FutureScan> Future { get; }
@@ -26,6 +29,9 @@ public sealed class DemoData
 
     public DemoData(DateOnly today)
     {
+        _change = new(new(), "Garments Floor", FactoryTime.On(today, new(7, 0)));
+        _change.Add(new FactorySettings { Name = "Shapla Garments" });
+        foreach (var (kind, limit, escalate) in AlertService.Defaults) _change.Add(new AlertRule { Kind = kind, Limit = limit, EscalateAfter = escalate });
         while (!Data.Calendar.IsWorkday(today)) today = today.AddDays(-1);
         for (var day = today; _days.Count <= PastDays; day = day.AddDays(-1)) if (Data.Calendar.IsWorkday(day)) _days.Insert(0, day);
         Start = FactoryTime.On(today, new(14, 20));
@@ -35,34 +41,36 @@ public sealed class DemoData
         AddStyles();
         AddOrders(today);
         AddPeople();
-        var scans = Data.Lines.SelectMany(Sew).OrderBy(s => s.At).ToList();
+        var scans = Data.Lines.ToList().SelectMany(Sew).OrderBy(s => s.At).ToList();
         foreach (var s in scans.Where(s => s.At <= Start))
         {
             var bundle = Data.Bundles[s.BundleCode];
             bundle.LineId = s.LineId;
-            bundle.Route.Record(s.Sequence, Data.Operator(s.OperatorCode).Id, s.Good, s.Rejected, s.At);
+            _change.Add(new ScanRow { Id = Data.Scans.Count + 1, ClientId = Guid.NewGuid(), BundleCode = s.BundleCode, Sequence = s.Sequence, OperatorId = Data.Operator(s.OperatorCode).Id, Good = s.Good, Rejected = s.Rejected, At = s.At, SavedBy = "Shirin Sultana" });
         }
         Future = new(scans.Where(s => s.At > Start));
         AddDefects();
         FinishAndPack();
-        AddStoppages(today);
+        AddMachines(today);
+        AddJobs();
     }
 
     private void AddUsers()
     {
-        (string, Text, Role)[] people =
+        (string Mail, Text Name, Role Role)[] people =
         [
             ("manager", new("Farhana Akter", "ফারহানা আক্তার"), Role.Manager),
             ("cutting", new("Jamal Uddin", "জামাল উদ্দিন"), Role.Cutting),
             ("supervisor", new("Shirin Sultana", "শিরিন সুলতানা"), Role.Supervisor),
             ("quality", new("Rakib Hasan", "রাকিব হাসান"), Role.Quality),
             ("accounts", new("Nasrin Jahan", "নাসরিন জাহান"), Role.Accounts),
+            ("buyer", new("Ingrid Solberg", "ইনগ্রিড সোলবার্গ"), Role.Buyer),
         ];
         foreach (var (mail, name, role) in people)
         {
-            var user = new User { Id = Data.Users.Count + 1, Email = $"{mail}@garments.demo", Name = name, Role = role };
+            var user = new User { Id = Data.Users.Count + 1, Email = $"{mail}@garments.demo", Name = name, Role = role, Buyer = role == Role.Buyer ? "Nordvik" : null };
             user.PasswordHash = Passwords.Hash(user, Password);
-            Data.Users.Add(user);
+            _change.Add(user);
         }
     }
 
@@ -84,7 +92,7 @@ public sealed class DemoData
     }
 
     private void Style(string code, Text name, params (string En, string Bn, string Machine, decimal Smv, int Rate)[] steps) =>
-        Data.Styles.Add(new(Data.Styles.Count + 1, code, name, [.. steps.Select((s, i) => new StyleOperation((i + 1) * 10, new(s.En, s.Bn), s.Machine, s.Smv, s.Rate * 17 / 10))]));
+        _change.Add(new Style { Id = Data.Styles.Count + 1, Code = code, Name = name, Operations = [.. steps.Select((s, i) => new StyleOperation((i + 1) * 10, new(s.En, s.Bn), s.Machine, s.Smv, s.Rate * 17 / 10))] });
 
     private void AddOrders(DateOnly today)
     {
@@ -94,22 +102,24 @@ public sealed class DemoData
         Order("LM-2093", "Lumo Basics", 2, today.AddDays(7), Colour("White", "সাদা", "#f1f1ec", letters, 700, 1400, 1500, 900, 400), Colour("Black", "কালো", "#26262a", letters, 620, 1200, 1340, 760, 380));
         Order("HB-0815", "Haberland", 3, today.AddDays(7), Colour("Khaki", "খাকি", "#b39b6d", waists, 360, 720, 760, 480, 200), Colour("Olive", "জলপাই", "#6a6b3c", waists, 240, 480, 520, 320, 160));
         Order("NV-4502", "Nordvik", 4, today.AddDays(46), Colour("Heather grey", "হালকা ধূসর", "#a9adb3", letters, 300, 600, 660, 420, 220), Colour("Rust", "মরিচা লাল", "#a4492c", letters, 160, 320, 360, 240, 120));
+        Order("LM-2110", "Lumo Basics", 2, today.AddDays(24), Colour("Sky", "আকাশি", "#8db7dc", letters, 520, 1040, 1120, 680, 240), Colour("Coral", "প্রবাল", "#e0705c", letters, 300, 620, 680, 400, 200));
+        Order("HB-0830", "Haberland", 3, today.AddDays(30), Colour("Stone", "পাথুরে", "#c9c2b2", waists, 280, 560, 600, 380, 180));
 
         foreach (var order in Data.Orders.Take(3))
         {
             var cut = FactoryTime.On(_days[0].AddDays(-3), new(9, 30));
-            foreach (var colour in order.Colours) OrderService.AddLays(Data, order, colour.Colour.En, CutPlanner.Plan(colour.Sizes, 90, 8));
+            foreach (var colour in order.Colours) OrderService.AddLays(_change, order, colour.Colour.En, CutPlanner.Plan(colour.Sizes, 90, 8));
             // The last lays are still on the plan, so there is something left to cut in the demo.
             foreach (var lay in order.Lays.Take(order.Lays.Count - 2))
             {
-                OrderService.CutLay(Data, order, lay, Rolls(lay.Lay.Plies), 20, cut);
+                OrderService.CutLay(_change, order, lay, Rolls(lay.Lay.Plies), 20, cut);
                 cut = cut.AddMinutes(95);
             }
         }
     }
 
     private void Order(string number, string buyer, int style, DateOnly shipOn, params ColourQuantity[] colours) =>
-        Data.Orders.Add(new() { Id = Data.Orders.Count + 1, Number = number, Buyer = buyer, StyleId = style, ShipOn = shipOn, Colours = colours });
+        _change.Add(new Order { Id = Data.Orders.Count + 1, Number = number, Buyer = buyer, StyleId = style, ShipOn = shipOn, Colours = colours });
 
     private static ColourQuantity Colour(string en, string bn, string swatch, string[] sizes, params int[] pieces) =>
         new(new(en, bn), swatch, [.. sizes.Zip(pieces, (s, p) => new SizeQuantity(s, p))]);
@@ -135,14 +145,15 @@ public sealed class DemoData
         int[] staff = [20, 18, 20];
         for (var line = 1; line <= 3; line++)
         {
-            Data.Lines.Add(new() { Id = line, Name = new($"Line {line}", $"লাইন {"০১২৩"[line]}"), OrderId = line, TargetEfficiency = 0.65m });
+            _change.Add(new Line { Id = line, Name = new($"Line {line}", $"লাইন {"০১২৩"[line]}"), OrderId = line, TargetEfficiency = 0.65m });
             for (var i = 0; i < staff[line - 1]; i++)
             {
                 var given = first[i % first.Length];
                 var family = (given.En is "Rubel" or "Sumon" or "Habib" or "Ripon" ? men : last)[line - 1];
-                var person = new Operator(Data.Operators.Count + 1, $"E{Data.Operators.Count + 101}", new($"{given.En} {family.En}", $"{given.Bn} {family.Bn}"), line, 1_400_000 + 50_000 * _random.Next(4));
-                Data.Operators.Add(person);
-                foreach (var day in _days) if (i < 10 || _random.Next(16) != 0) Data.Attendance.Add((person.Id, day));
+                var person = _change.Add(new Operator { Id = Data.Operators.Count + 1, Code = $"E{Data.Operators.Count + 101}", Name = new($"{given.En} {family.En}", $"{given.Bn} {family.Bn}"), LineId = line, MonthlyWage = 1_400_000 + 50_000 * _random.Next(4),
+                    // About every third person has been trained on a second machine.
+                    Machines = i % 3 == 0 ? ["lockstitch", "overlock"] : i % 7 == 0 ? ["flatlock"] : [] });
+                foreach (var day in _days) if (i < 10 || _random.Next(16) != 0) _change.Add(new Attendance { OperatorId = person.Id, Day = day });
             }
         }
     }
@@ -153,7 +164,7 @@ public sealed class DemoData
     /// </summary>
     private IEnumerable<FutureScan> Sew(Line line)
     {
-        var order = Data.Order(line.OrderId);
+        var order = Data.Order(line.OrderId!.Value);
         var style = Data.StyleOf(order);
         double[] pace = [71, 98, 40];
         int[] slowStep = [2, 5, 1];
@@ -170,10 +181,12 @@ public sealed class DemoData
 
         var minute = 0.0;
         var total = _days.Count * Data.Shift.Minutes;
-        foreach (var bundle in Data.Bundles.Values.Where(b => b.OrderId == order.Id).OrderBy(b => b.Bundle.Number))
+        foreach (var bundle in Data.Bundles.Values.Where(b => b.OrderId == order.Id).OrderBy(b => b.Number))
         {
             var at = minute;
-            minute += bundle.Bundle.Pieces / pace[line.Id - 1] * 60 * (0.92 + _random.NextDouble() * 0.16);
+            // A line needs its first days to get used to a style.
+            var learned = new LearningCurve(0.55, 2).At((int)(minute / Data.Shift.Minutes) + 1);
+            minute += bundle.Bundle.Pieces / (pace[line.Id - 1] * learned) * 60 * (0.92 + _random.NextDouble() * 0.16);
             var good = bundle.Bundle.Pieces;
             for (var i = 0; i < style.Operations.Count; i++)
             {
@@ -186,7 +199,7 @@ public sealed class DemoData
                 var rejected = _random.Next(260) == 0 ? 1 : 0;
                 good -= rejected;
                 var present = seats[step.Sequence].Where(p => Data.Attendance.Contains((p.Id, day))).ToList();
-                if (present.Count == 0) { present = seats[step.Sequence]; Data.Attendance.Add((present[0].Id, day)); }
+                if (present.Count == 0) { present = seats[step.Sequence]; _change.Add(new Attendance { OperatorId = present[0].Id, Day = day }); }
                 yield return new(line.Id, bundle.Code, step.Sequence, present[_random.Next(present.Count)].Code, good, rejected, FactoryTime.On(day, Data.Shift.After(at % Data.Shift.Minutes)));
             }
             if (minute > total) yield break;
@@ -205,7 +218,7 @@ public sealed class DemoData
                 var found = scan.At.AddMinutes(4);
                 var recent = Start - found < TimeSpan.FromHours(6);
                 if (found > Start) continue;
-                Data.Defects.Add(new()
+                _change.Add(new Defect
                 {
                     Id = Data.Defects.Count + 1, BundleCode = bundle.Code, OrderId = bundle.OrderId, LineId = bundle.LineId!.Value, Sequence = scan.Sequence, OperatorId = scan.OperatorId,
                     Type = types[_random.Next(types.Length)], Pieces = _random.Next(1, 4), At = found, ReworkedAt = recent && _random.Next(3) != 0 ? null : found.AddMinutes(25) < Start ? found.AddMinutes(25) : null,
@@ -227,8 +240,8 @@ public sealed class DemoData
                 var ready = sewn[_days[i - 1]].Sum();
                 var finished = today ? ready * 7 / 10 : ready * 96 / 100;
                 var packed = today ? finished * 6 / 10 : finished * 97 / 100;
-                if (finished > 0) order.Stages.Add(new(Stage.Finished, finished, FactoryTime.On(_days[i], new(12, 30))));
-                if (packed > 0) order.Stages.Add(new(Stage.Packed, packed, FactoryTime.On(_days[i], new(12, 50))));
+                if (finished > 0) Move(order, Stage.Finished, finished, FactoryTime.On(_days[i], new(12, 30)));
+                if (packed > 0) Move(order, Stage.Packed, packed, FactoryTime.On(_days[i], new(12, 50)));
             }
         }
         Inspect(1, 1200, 0, 3, 6, 5);
@@ -239,14 +252,55 @@ public sealed class DemoData
     private void Inspect(int order, int lot, int critical, int major, int minor, int day)
     {
         var plan = QualityService.PlanFor(lot);
-        Data.Inspections.Add(new(Data.Inspections.Count + 1, order, lot, plan.Sample, critical, major, plan.MajorAccept, minor, plan.MinorAccept,
-            critical == 0 && major <= plan.MajorAccept && minor <= plan.MinorAccept, "Rakib Hasan", FactoryTime.On(_days[day], new(16, 10))));
+        _change.Add(new Inspection
+        {
+            Id = Data.Inspections.Count + 1, OrderId = order, Lot = lot, Sample = plan.Sample, Critical = critical, Major = major, MajorAccept = plan.MajorAccept, Minor = minor, MinorAccept = plan.MinorAccept,
+            Passed = critical == 0 && major <= plan.MajorAccept && minor <= plan.MinorAccept, Inspector = "Rakib Hasan", At = FactoryTime.On(_days[day], new(16, 10)),
+        });
     }
 
-    private void AddStoppages(DateOnly today)
+    private void Move(Order order, Stage stage, int pieces, DateTimeOffset at) =>
+        _change.Add(new StageEntry { Id = Data.Orders.Sum(o => o.Stages.Count) + 1, OrderId = order.Id, Stage = stage, Pieces = pieces, At = at });
+
+    /// <summary>One machine for every seat. A few are due for service, and one on line 3 keeps breaking down.</summary>
+    private void AddMachines(DateOnly today)
     {
-        Data.Stoppages.Add(new() { LineId = 1, Reason = "machine", From = FactoryTime.On(today, new(9, 40)), To = FactoryTime.On(today, new(9, 52)) });
-        Data.Stoppages.Add(new() { LineId = 2, Reason = "material", From = FactoryTime.On(today, new(11, 5)), To = FactoryTime.On(today, new(11, 23)) });
-        Data.Stoppages.Add(new() { LineId = 3, Reason = "machine", From = FactoryTime.On(today, new(14, 12)) });
+        foreach (var line in Data.Lines)
+        {
+            var style = Data.StyleOf(Data.Order(line.OrderId!.Value));
+            var plan = LineBalancer.Balance([.. style.Operations.Select(o => o.ToDomain())], Data.Crew(line.Id).Count());
+            foreach (var kind in plan.Stations.SelectMany(s => Enumerable.Repeat(s.Operations[0].Machine, s.Operators)).Where(k => k != "manual"))
+            {
+                var id = Data.Machines.Count + 1;
+                _change.Add(new Machine { Id = id, Code = $"M{id + 100}", Kind = kind, LineId = line.Id, ServiceEveryDays = 45, LastService = today.AddDays(-(id * 7 % 43)) });
+            }
+        }
+        int Machine(int line, int nth) => Data.Machines.Where(m => m.LineId == line).ElementAt(nth).Id;
+        var bad = Data.Machine(Machine(3, 2));
+        bad.LastService = today.AddDays(-20);
+        var old = Data.Machine(Machine(1, 4));
+        old.LastService = today.AddDays(-47);
+        Stop(3, "machine", _days[2], new(10, 15), 14, bad.Id);
+        Stop(1, "power", _days[3], new(15, 5), 11, null);
+        Stop(3, "machine", _days[4], new(14, 40), 9, bad.Id);
+        Stop(2, "machine", _days[5], new(9, 25), 7, Machine(2, 1));
+        Stop(3, "machine", _days[6], new(11, 20), 16, bad.Id);
+        Stop(1, "machine", _days[^1], new(9, 40), 12, Machine(1, 1));
+        Stop(2, "material", _days[^1], new(11, 5), 18, null);
+        Stop(3, "machine", _days[^1], new(14, 12), null, bad.Id);
+        _change.Add(new ServiceRecord { Id = 1, MachineId = bad.Id, Day = bad.LastService, Note = "Oiled, new needle bar", By = "Shirin Sultana" });
+    }
+
+    private void Stop(int line, string reason, DateOnly day, TimeOnly from, int? minutes, int? machine) => _change.Add(new Stoppage
+    {
+        Id = Data.Stoppages.Count + 1, LineId = line, Reason = reason, MachineId = machine, From = FactoryTime.On(day, from), To = minutes is { } m ? FactoryTime.On(day, from.AddMinutes(m)) : null,
+    });
+
+    /// <summary>Three orders are running, two follow them, and part of one is still waiting for a line.</summary>
+    private void AddJobs()
+    {
+        (int Line, int Order, int Pieces)[] jobs = [(1, 1, 6_000), (1, 4, 2_000), (2, 2, 9_200), (2, 5, 5_800), (3, 3, 4_240), (3, 6, 2_000)];
+        foreach (var (line, order, pieces) in jobs)
+            _change.Add(new LineJob { Id = Data.Jobs.Count + 1, LineId = line, OrderId = order, Pieces = pieces, Position = Data.Jobs.Count(j => j.LineId == line) });
     }
 }

@@ -33,6 +33,10 @@ public class ApiTests
     [InlineData("cutting", "/api/orders")]
     [InlineData("supervisor", "/api/defects")]
     [InlineData("quality", "/api/orders/1/stages")]
+    [InlineData("supervisor", "/api/machines")]
+    [InlineData("accounts", "/api/machines/1/service")]
+    [InlineData("accounts", "/api/scans/sync")]
+    [InlineData("supervisor", "/api/admin/users")]
     public async Task Each_role_changes_only_its_own_work(string who, string url)
     {
         await using var f = await Factory.Open();
@@ -156,7 +160,7 @@ public class ApiTests
     public async Task Pay_adds_up_to_the_scans_and_never_falls_below_the_guarantee()
     {
         await using var f = await Factory.Open();
-        var day = f.App.Services.GetService(typeof(DemoData)) is DemoData d ? d.Start : default;
+        var day = f.Clock.Now;
         var pay = await (await f.As("accounts")).Get($"/api/pay/{day.Year}/{day.Month}");
         var rows = pay["rows"]!.AsArray();
         Assert.Equal(f.Data.Operators.Count, rows.Count);
@@ -212,7 +216,8 @@ public class DemoTests
     {
         for (var i = 0; i < 7; i++)
         {
-            var d = new DemoData(new DateOnly(2027, 1, 1).AddDays(i)).Data;
+            var d = new FloorData();
+            foreach (var row in new MemoryDatabase(new DemoData(new DateOnly(2027, 1, 1).AddDays(i)).Rows).Load()) d.Add(row);
             foreach (var o in d.Orders)
             {
                 var sewn = d.Bundles.Values.Where(b => b.OrderId == o.Id).Sum(b => b.Route.Finished);

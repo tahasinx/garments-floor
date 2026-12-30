@@ -1,12 +1,11 @@
 using GarmentsFloor.Api.Data;
-using GarmentsFloor.Domain.Sewing;
 
 namespace GarmentsFloor.Api.Services;
 
 public sealed record LineOutput(Text Line, int Made);
 public sealed record DayOutput(DateOnly Day, int Made, bool Today, IReadOnlyList<LineOutput> Lines);
 /// <summary>Work that is waiting for somebody. The page shows each person only what their role can do.</summary>
-public sealed record WaitingWork(int StoppedLines, int ColoursToPlan, int LaysToCut, int PiecesToFinish, int PiecesToPack, int PiecesToRepair, int PiecesToInspect);
+public sealed record WaitingWork(int StoppedLines, int ColoursToPlan, int LaysToCut, int PiecesToFinish, int PiecesToPack, int PiecesToRepair, int PiecesToInspect, int OrdersToSchedule, int MachinesToService);
 public sealed record OverviewView(DateTimeOffset Now, int Made, int TargetNow, int TargetDay, decimal Efficiency, int Present, int People, decimal FaultsPerHundred, int Faults, WaitingWork Waiting, IReadOnlyList<DayOutput> Days);
 public sealed record Hit(string Kind, string Path, Text Title, Text Detail);
 
@@ -22,10 +21,7 @@ public sealed class OverviewService(FloorStore store, SewingService sewing, Orde
         return store.Use(d =>
         {
             var day = floor.Now.Day();
-            var last = d.Orders.ToDictionary(o => o.Id, o => d.StyleOf(o).LastSequence);
-            var finished = d.Bundles.Values.Where(b => b.LineId is not null)
-                .SelectMany(b => b.Route.Scans.Where(s => s.Sequence == last[b.OrderId]).Select(s => (Line: b.LineId!.Value, Day: s.At.Day(), s.Good)))
-                .GroupBy(s => (s.Line, s.Day)).ToDictionary(g => g.Key, g => g.Sum(s => s.Good));
+            var finished = Production.Daily(d).GroupBy(f => (f.LineId, f.Day)).ToDictionary(g => g.Key, g => g.Sum(f => f.Good));
 
             var days = new List<DayOutput>();
             for (var at = day; days.Count < Workdays; at = at.AddDays(-1))
@@ -47,7 +43,9 @@ public sealed class OverviewService(FloorStore store, SewingService sewing, Orde
                 all.Sum(o => Math.Max(0, o.Sewn - o.InRework - o.Finished)),
                 all.Sum(o => o.Finished - o.Packed),
                 all.Sum(o => o.InRework),
-                all.Sum(o => o.Packed) - inspected);
+                all.Sum(o => o.Packed) - inspected,
+                d.Orders.Count(o => d.Jobs.Where(j => j.OrderId == o.Id).Sum(j => j.Pieces) < o.Pieces && all.First(v => v.Id == o.Id).Sewn < o.Pieces),
+                MaintenanceService.Due(d, day).Count);
             return new OverviewView(floor.Now, floor.Lines.Sum(l => l.Made), floor.Lines.Sum(l => l.TargetNow), floor.Lines.Sum(l => l.TargetDay),
                 present * worked <= 0 ? 0 : minutes / (present * worked), present, floor.Lines.Sum(l => l.Operators), today.PerHundred, today.Defects, waiting, days);
         });
@@ -63,7 +61,7 @@ public sealed class OverviewService(FloorStore store, SewingService sewing, Orde
         var found = new List<Hit>();
         found.AddRange(d.Orders.Where(o => Has(o.Number, o.Buyer, d.StyleOf(o).Name.En, d.StyleOf(o).Name.Bn, d.StyleOf(o).Code)).Take(5)
             .Select(o => new Hit("order", $"/orders/{o.Id}", Same(o.Number), new($"{o.Buyer}, {d.StyleOf(o).Name.En}", $"{o.Buyer}, {d.StyleOf(o).Name.Bn}"))));
-        found.AddRange(d.Operators.Where(o => Has(o.Code, o.Name.En, o.Name.Bn)).Take(5)
+        found.AddRange(d.Operators.Where(o => o.Active && Has(o.Code, o.Name.En, o.Name.Bn)).Take(5)
             .Select(o => new Hit("operator", $"/lines/{o.LineId}", o.Name, new($"{o.Code}, {d.Line(o.LineId).Name.En}", $"{o.Code}, {d.Line(o.LineId).Name.Bn}"))));
         found.AddRange(d.Bundles.Values.Where(b => b.Code.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(5)
             .Select(b => new Hit("bundle", $"/scan/{b.Code}", Same(b.Code), Same($"{d.Order(b.OrderId).Number}, {b.Bundle.Size}"))));

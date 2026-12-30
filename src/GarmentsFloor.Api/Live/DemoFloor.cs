@@ -26,7 +26,7 @@ public sealed class DemoFloor(DemoData demo, SewingService sewing, FloorNews new
                     scans.Dequeue();
                     // A visitor may have scanned this bundle first. Then the operator simply moves on.
                     try { sewing.Scan(next.BundleCode, new(next.OperatorCode, next.Sequence, next.Good, next.Rejected)); any = true; }
-                    catch (RuleException) { }
+                    catch (Exception e) when (e is RuleException or NotFoundException) { }
                 }
                 if (any) await news.Line(line);
             }

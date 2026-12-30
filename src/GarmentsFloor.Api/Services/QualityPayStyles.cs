@@ -43,8 +43,9 @@ public sealed class QualityService(FloorStore store, IFloorClock clock)
     });
 
     /// <summary>Whoever sewed that step on that bundle is found from the scans; the inspector never has to name anyone.</summary>
-    public DefectView Record(DefectInput input) => store.Use(d =>
+    public DefectView Record(DefectInput input) => store.Change(c =>
     {
+        var d = c.Data;
         var bundle = d.Bundle(input.BundleCode);
         if (!Types.Contains(input.Type)) throw new RuleException("defect.type");
         var scan = bundle.Route.Scans.LastOrDefault(s => s.Sequence == input.Sequence && s.Good > 0) ?? throw new RuleException("defect.notSewn");
@@ -52,18 +53,22 @@ public sealed class QualityService(FloorStore store, IFloorClock clock)
         if (input.Pieces < 1 || input.Pieces > sewn) throw new RuleException("defect.quantity", sewn);
         var defect = new Defect
         {
-            Id = d.Defects.Count + 1, BundleCode = bundle.Code, OrderId = bundle.OrderId, LineId = bundle.LineId!.Value, Sequence = input.Sequence,
+            Id = SewingService.Next(d.Defects, x => x.Id), BundleCode = bundle.Code, OrderId = bundle.OrderId, LineId = bundle.LineId!.Value, Sequence = input.Sequence,
             OperatorId = scan.OperatorId, Type = input.Type, Pieces = input.Pieces, At = clock.Now,
         };
-        d.Defects.Add(defect);
+        c.Add(defect);
+        c.Note("quality.fault", bundle.Code, input.Type, input.Pieces);
         return View(d, defect);
     });
 
-    public DefectView Rework(int id) => store.Use(d =>
+    public DefectView Rework(int id) => store.Change(c =>
     {
+        var d = c.Data;
         var defect = d.Defects.Find(x => x.Id == id) ?? throw new NotFoundException("defect");
         if (defect.ReworkedAt is not null) throw new RuleException("defect.done");
         defect.ReworkedAt = clock.Now;
+        c.Update(defect);
+        c.Note("quality.repair", defect.BundleCode, defect.Type, defect.Pieces);
         return View(d, defect);
     });
 
@@ -75,16 +80,21 @@ public sealed class QualityService(FloorStore store, IFloorClock clock)
         return new(lot, Math.Max(major.SampleSize, minor.SampleSize), major.Accept, minor.Accept);
     }
 
-    public InspectionView Inspect(InspectionInput input, string inspector) => store.Use(d =>
+    public InspectionView Inspect(InspectionInput input) => store.Change(c =>
     {
+        var d = c.Data;
         var order = d.Order(input.OrderId);
         var free = order.At(Stage.Packed) - d.Inspections.Where(i => i.OrderId == order.Id && i.Passed).Sum(i => i.Lot);
         if (input.Lot > free) throw new RuleException("inspection.lot", free);
         var plan = PlanFor(input.Lot);
         if (input.Critical < 0 || input.Major < 0 || input.Minor < 0) throw new RuleException("inspection.counts");
         var passed = input.Critical == 0 && input.Major <= plan.MajorAccept && input.Minor <= plan.MinorAccept;
-        var i = new Inspection(d.Inspections.Count + 1, order.Id, input.Lot, plan.Sample, input.Critical, input.Major, plan.MajorAccept, input.Minor, plan.MinorAccept, passed, inspector, clock.Now);
-        d.Inspections.Add(i);
+        var i = c.Add(new Inspection
+        {
+            Id = SewingService.Next(d.Inspections, x => x.Id), OrderId = order.Id, Lot = input.Lot, Sample = plan.Sample, Critical = input.Critical, Major = input.Major, MajorAccept = plan.MajorAccept,
+            Minor = input.Minor, MinorAccept = plan.MinorAccept, Passed = passed, Inspector = c.By, At = clock.Now,
+        });
+        c.Note(passed ? "quality.pass" : "quality.fail", order.Number, input.Lot);
         return new InspectionView(i.Id, order.Number, i.Lot, i.Sample, i.Critical, i.Major, i.MajorAccept, i.Minor, i.MinorAccept, i.Passed, i.Inspector, i.At);
     });
 
@@ -108,7 +118,7 @@ public sealed class PayService(FloorStore store)
         var styles = d.Orders.ToDictionary(o => o.Id, d.StyleOf);
         var work = d.Bundles.Values.SelectMany(b => b.Route.Scans.Select(s => (s.OperatorId, Day: s.At.Day(), s.Good, Style: styles[b.OrderId], s.Sequence)))
             .Where(s => s.Day.Year == year && s.Day.Month == month).ToLookup(s => s.OperatorId);
-        var rows = d.Operators.Select(o =>
+        var rows = d.Operators.Where(o => o.Active || work.Contains(o.Id)).Select(o =>
         {
             var lines = work[o.Id].GroupBy(s => (s.Style, s.Sequence)).Select(g => (g.Key.Style, Op: g.Key.Style.Operation(g.Key.Sequence), Pieces: g.Sum(s => s.Good))).ToList();
             // A day worked on a holiday still earns by the piece, but the guarantee covers no more than the month.
