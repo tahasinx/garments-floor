@@ -18,7 +18,7 @@ docker compose up --build
 
 Open http://localhost:8080, choose **Open the demo** and pick a role. The factory, its people and its buyers are invented. The demo clock starts at 14:20 and runs six times faster than real time until the shift ends.
 
-For an empty factory that keeps its data, run `DEMO=false docker compose up --build`. The first visitor sets it up and becomes its manager.
+For an empty factory that keeps its data, put `DEMO=false` in a file named `.env` next to `docker-compose.yml` first. The first visitor sets the factory up and becomes its manager.
 
 Without Docker you need the .NET 10 SDK and Node 22. This runs the same demo in memory:
 
