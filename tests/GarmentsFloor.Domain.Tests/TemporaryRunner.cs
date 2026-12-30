@@ -35,10 +35,10 @@ internal static class Program
                 try
                 {
                     var args = method.GetParameters().Select((p, i) => Convert.ChangeType(data[i], p.ParameterType, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                    method.Invoke(Activator.CreateInstance(method.DeclaringType!), args);
+                    if (method.Invoke(Activator.CreateInstance(method.DeclaringType!), args) is Task task) task.GetAwaiter().GetResult();
                     passed++;
                 }
-                catch (TargetInvocationException e) { failed++; Console.WriteLine($"FAIL {method.Name}({string.Join(", ", data)}): {e.InnerException!.Message}"); }
+                catch (Exception e) { failed++; Console.WriteLine($"FAIL {method.Name}({string.Join(", ", data)}): {(e.InnerException ?? e).Message}"); }
             }
         }
         Console.WriteLine($"{passed} passed, {failed} failed");

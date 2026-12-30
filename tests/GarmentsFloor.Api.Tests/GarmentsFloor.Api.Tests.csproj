@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CA1707;CA1822;CA1861;CA1001;CA2234</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/GarmentsFloor.Api/GarmentsFloor.Api.csproj" />
+    <Compile Include="../GarmentsFloor.Domain.Tests/TemporaryRunner.cs" />
+  </ItemGroup>
+</Project>
